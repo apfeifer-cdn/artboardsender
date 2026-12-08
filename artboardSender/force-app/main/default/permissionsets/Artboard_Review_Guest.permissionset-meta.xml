@@ -45,6 +45,11 @@
     </fieldPermissions>
     <fieldPermissions>
         <editable>false</editable>
+        <field>Artboard_Request__c.Requester_Email__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
         <field>Artboard_Request__c.Quantity__c</field>
         <readable>true</readable>
     </fieldPermissions>
@@ -81,6 +86,11 @@
     <fieldPermissions>
         <editable>false</editable>
         <field>Artboard_Review_Session__c.Submitted_By__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Artboard_Review_Session__c.Submitted_By_Email__c</field>
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>

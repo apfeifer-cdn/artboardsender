@@ -150,6 +150,13 @@
     box-sizing: border-box;
 }
 .text-input:focus { border-color: var(--brand-color); }
+.reviewer-email-label,
+.modal-email-label { margin-top: 16px; }
+.field-hint {
+    margin: 6px 0 0;
+    font-size: 13px;
+    color: #666;
+}
 
 /* ── Artboard cards ──────────────────────────────────────────────────── */
 .artboards-container {

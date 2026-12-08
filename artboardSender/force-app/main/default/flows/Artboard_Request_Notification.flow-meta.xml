@@ -5,7 +5,7 @@
         <label>Send Quote Email</label>
         <locationX>50</locationX>
         <locationY>650</locationY>
-        <actionName>ArtboardTemplateEmailAction</actionName>
+        <actionName>ArtboardMultiRecipientEmailAction</actionName>
         <actionType>apex</actionType>
         <faultConnector>
             <targetReference>Handle_Fault</targetReference>
@@ -30,19 +30,25 @@
             </value>
         </inputParameters>
         <inputParameters>
+            <name>additionalToAddress</name>
+            <value>
+                <elementReference>$Record.Requester_Email__c</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
             <name>senderAddress</name>
             <value>
                 <elementReference>Get_Store_Defaults.Sender_Email__c</elementReference>
             </value>
         </inputParameters>
-        <nameSegment>ArtboardTemplateEmailAction</nameSegment>
+        <nameSegment>ArtboardMultiRecipientEmailAction</nameSegment>
     </actionCalls>
     <actionCalls>
         <name>Send_Spec_Sample_Email</name>
         <label>Send Spec Sample Email</label>
         <locationX>350</locationX>
         <locationY>650</locationY>
-        <actionName>ArtboardTemplateEmailAction</actionName>
+        <actionName>ArtboardMultiRecipientEmailAction</actionName>
         <actionType>apex</actionType>
         <faultConnector>
             <targetReference>Handle_Fault</targetReference>
@@ -67,12 +73,18 @@
             </value>
         </inputParameters>
         <inputParameters>
+            <name>additionalToAddress</name>
+            <value>
+                <elementReference>$Record.Requester_Email__c</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
             <name>senderAddress</name>
             <value>
                 <elementReference>Get_Store_Defaults.Sender_Email__c</elementReference>
             </value>
         </inputParameters>
-        <nameSegment>ArtboardTemplateEmailAction</nameSegment>
+        <nameSegment>ArtboardMultiRecipientEmailAction</nameSegment>
     </actionCalls>
     <apiVersion>59.0</apiVersion>
     <assignments>
@@ -113,7 +125,7 @@
             <label>Firm Quote</label>
         </rules>
     </decisions>
-    <description>Sends the quote / spec sample request email to the Opportunity owner when a customer submits a request from the guest artboard review page. The sender is the org-wide address from the B2B_Store_Defaults__mdt record whose Network_Id__c matches the request; matching is on the first 15 characters because Network.getNetworkId() can stamp the 15-character form while the CMDT holds 18. Faults are swallowed (Handle_Fault) so an email problem never rolls back the guest submission.</description>
+    <description>Sends one quote / spec sample request email to the Opportunity owner, plus the requester when Requester_Email__c is set, when a customer submits a request from the guest artboard review page. The sender is the org-wide address from the B2B_Store_Defaults__mdt record whose Network_Id__c matches the request; matching is on the first 15 characters because Network.getNetworkId() can stamp the 15-character form while the CMDT holds 18. Faults are swallowed (Handle_Fault) so an email problem never rolls back the guest submission.</description>
     <environments>Default</environments>
     <formulas>
         <name>fNetworkIdPrefix</name>

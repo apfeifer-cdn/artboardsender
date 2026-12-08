@@ -10,6 +10,10 @@ import submitSpecSampleRequest from '@salesforce/apex/ArtboardReviewController.s
 import getVersionHistory  from '@salesforce/apex/ArtboardReviewController.getVersionHistory';
 import getArtboardFileForZip from '@salesforce/apex/ArtboardReviewController.getArtboardFileForZip';
 
+// Mirrors ArtboardReviewController.EMAIL_PATTERN; Apex re-validates.
+const EMAIL_PATTERN = /^[A-Za-z0-9._%+\-']+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$/;
+const EMAIL_MAX_LENGTH = 80;
+
 export default class ArtboardReviewPage extends NavigationMixin(LightningElement) {
 
     @track pageState    = 'loading'; // loading | error | ready | submitted
@@ -18,6 +22,7 @@ export default class ArtboardReviewPage extends NavigationMixin(LightningElement
     @track artboards    = [];
     @track errorMessage = null;
     @track reviewerName = '';
+    @track reviewerEmail = '';
     @track lightboxSrc  = null;
     @track validationMessage = null;
     @track isSubmitting = false;
@@ -111,6 +116,8 @@ export default class ArtboardReviewPage extends NavigationMixin(LightningElement
             this.session  = data.session  || {};
             this.artboards = (data.artboards || []).map(ab => ({
                 ...ab,
+                // Anything but an explicit false keeps the button visible.
+                sampleRequestAllowed : ab.sampleRequestAllowed !== false,
                 commentFieldId     : 'comment-' + ab.artboardId,
                 approveButtonClass : 'decision-btn decision-btn--approve',
                 changesButtonClass : 'decision-btn decision-btn--changes',
@@ -137,6 +144,29 @@ export default class ArtboardReviewPage extends NavigationMixin(LightningElement
 
     handleReviewerNameChange(event) {
         this.reviewerName = event.target.value;
+    }
+
+    handleReviewerEmailChange(event) {
+        this.reviewerEmail = event.target.value;
+    }
+
+    get _trimmedEmail() {
+        return (this.reviewerEmail || '').trim();
+    }
+
+    _isValidEmail(email) {
+        return !!email
+            && email.length <= EMAIL_MAX_LENGTH
+            && EMAIL_PATTERN.test(email);
+    }
+
+    // Optional email on quote / spec sample requests: blank is fine, but a
+    // typo would silently lose the copy, so a non-blank value must be valid.
+    _optionalEmailError() {
+        const email = this._trimmedEmail;
+        return email && !this._isValidEmail(email)
+            ? 'Please enter a valid email address, or leave it blank.'
+            : null;
     }
 
     // ─── File Selection ───────────────────────────────────────────────────────
@@ -534,19 +564,24 @@ export default class ArtboardReviewPage extends NavigationMixin(LightningElement
     }
 
     async handleSpecSampleSubmit() {
-        this.specSampleValidationMessage = null;
+        this.specSampleValidationMessage = this._optionalEmailError();
+        if (this.specSampleValidationMessage) return;
+
         this.isSpecSampleSubmitting = true;
         try {
             await submitSpecSampleRequest({
-                token         : this._token,
-                requesterName : this.reviewerName.trim() || 'Customer',
-                artboardId    : this._specSampleArtboardId
+                token          : this._token,
+                requesterName  : this.reviewerName.trim() || 'Customer',
+                artboardId     : this._specSampleArtboardId,
+                requesterEmail : this._trimmedEmail || null
             });
             this.showSpecSampleModal = false;
             alert('Your spec sample request has been sent. Your representative will be in touch shortly.');
         } catch (err) {
             console.error('Spec sample request failed:', err);
-            this.specSampleValidationMessage = 'Unable to send your request. Please try again.';
+            // Apex sends user-facing text for a blocked style or a bad email.
+            this.specSampleValidationMessage = (err && err.body && err.body.message)
+                || 'Unable to send your request. Please try again.';
         } finally {
             this.isSpecSampleSubmitting = false;
         }
@@ -582,13 +617,17 @@ export default class ArtboardReviewPage extends NavigationMixin(LightningElement
             return;
         }
 
+        this.quoteValidationMessage = this._optionalEmailError();
+        if (this.quoteValidationMessage) return;
+
         this.isQuoteSubmitting = true;
         try {
             await submitQuoteRequest({
                 token               : this._token,
                 requesterName       : this.reviewerName.trim() || 'Customer',
                 artboardId          : this._quoteArtboardId,
-                quantity            : this.quoteQuantity
+                quantity            : this.quoteQuantity,
+                requesterEmail      : this._trimmedEmail || null
             });
             this.showQuoteModal = false;
             alert('Your quote request has been sent. Your representative will be in touch shortly.');
@@ -620,6 +659,11 @@ export default class ArtboardReviewPage extends NavigationMixin(LightningElement
             return;
         }
 
+        if (!this._isValidEmail(this._trimmedEmail)) {
+            this.validationMessage = 'Please enter a valid email address before submitting.';
+            return;
+        }
+
         // Validate decisions for all non-dropped artboards
         for (const ab of this.artboards) {
             if (ab.isDropped) continue;
@@ -643,7 +687,8 @@ export default class ArtboardReviewPage extends NavigationMixin(LightningElement
                     artboardId   : String(ab.artboardId),
                     action       : String(d.action || ''),
                     comment      : String(d.comment || ''),
-                    reviewerName : String(this.reviewerName.trim())
+                    reviewerName : String(this.reviewerName.trim()),
+                    reviewerEmail: this._trimmedEmail
                 };
             });
 

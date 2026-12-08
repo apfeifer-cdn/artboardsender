@@ -52,6 +52,11 @@ public without sharing class ArtboardReviewController {
         @AuraEnabled public Integer version;
         @AuraEnabled public String fileDownloadUrl;
         @AuraEnabled public String existingComments;
+        // False when the style's product is in a Special Program (Product2.
+        // Special_Program_SAP__c) listed in Artboard_Review_Setting__mdt.
+        // Sample_Blocked_Special_Programs__c, e.g. 'Quick'. The page hides
+        // "Request a Spec Sample" and submitSpecSampleRequest refuses it.
+        @AuraEnabled public Boolean sampleRequestAllowed;
     }
 
     /**
@@ -62,6 +67,7 @@ public without sharing class ArtboardReviewController {
         @AuraEnabled public String action;   // 'Approved' | 'Changes Requested'
         @AuraEnabled public String comment;
         @AuraEnabled public String reviewerName;
+        @AuraEnabled public String reviewerEmail; // copied on the review summary email
     }
 
     public class VersionRecord {
@@ -105,6 +111,24 @@ public without sharing class ArtboardReviewController {
     private static final Long ZIP_HEAP_FACTOR_DENOMINATOR = 5;
     // Not final so tests can force the size limit without building a multi-MB file.
     @TestVisible private static Long zipHeapMarginBytes   = 400000;
+
+    // Used when Artboard_Review_Setting__mdt.Default has no value for
+    // Sample_Blocked_Special_Programs__c (e.g. the field was deployed before the
+    // record was updated), so 'Quick' styles never offer a spec sample.
+    private static final String DEFAULT_SAMPLE_BLOCKED_PROGRAMS = 'Quick';
+    // Tests can't insert custom metadata; set this to override the setting.
+    @TestVisible private static String sampleBlockedProgramsOverride;
+
+    // Pragmatic address check (RFC 5322 is far broader); Salesforce's Email
+    // field type and Messaging enforce their own validation on top of this.
+    private static final Pattern EMAIL_PATTERN = Pattern.compile(
+        '^[A-Za-z0-9._%+\\-\']+@[A-Za-z0-9](?:[A-Za-z0-9\\-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9\\-]*[A-Za-z0-9])?)+$'
+    );
+    private static final Integer EMAIL_MAX_LENGTH = 80;
+    @TestVisible private static final String INVALID_EMAIL_MESSAGE =
+        'Please enter a valid email address.';
+    @TestVisible private static final String SAMPLE_NOT_AVAILABLE_MESSAGE =
+        'Spec samples are not available for this style. Please contact your representative.';
 
     // ─── Public @AuraEnabled Methods ─────────────────────────────────────────
 
@@ -193,6 +217,11 @@ public without sharing class ArtboardReviewController {
             // Get the most recent ContentVersion for each Artboard
             Map<Id, String> artboardFileUrls = getArtboardFileUrls(artboardIds);
 
+            Set<String> artboardNames = new Set<String>();
+            for (Artboard__c ab : artboards) artboardNames.add(ab.Name);
+            Set<String> sampleBlockedCodes =
+                getSampleBlockedProductCodes(artboardNames, session.Opportunity__c);
+
             for (Artboard__c ab : artboards) {
                 ArtboardInfo info = new ArtboardInfo();
                 info.artboardId       = ab.Id;
@@ -204,6 +233,7 @@ public without sharing class ArtboardReviewController {
                     ? artboardFileUrls.get(ab.Id)
                     : null;
                 info.existingComments = ab.Customer_Comments__c;
+                info.sampleRequestAllowed = !isSampleBlocked(ab.Name, sampleBlockedCodes);
                 artboardInfos.add(info);
             }
 
@@ -227,7 +257,8 @@ public without sharing class ArtboardReviewController {
      * Processes the reviewer's decisions (approve / request changes) for each artboard.
      * Updates Artboard__c statuses, creates Artboard_Comment__c records, and stamps
      * the review summary on the session — the submission timestamp change fires the
-     * record-triggered flow that emails the summary to the Opportunity owner. The
+     * record-triggered flow that emails the summary to the Opportunity owner, with
+     * the reviewer (decision.reviewerEmail, required) on the same email. The
      * session stays Active, so the link supports multiple submissions (customer and
      * end user) until the token expires or a newer round supersedes it.
      *
@@ -251,6 +282,20 @@ public without sharing class ArtboardReviewController {
 
             if (decisions == null || decisions.isEmpty()) {
                 return 'Please review all designs before submitting.';
+            }
+
+            // Every decision carries the same reviewer email; take the first
+            // non-blank one. Required: the summary email is copied to it.
+            String reviewerEmail = null;
+            for (ArtboardDecision d : decisions) {
+                if (d != null && String.isNotBlank(d.reviewerEmail)) {
+                    reviewerEmail = d.reviewerEmail;
+                    break;
+                }
+            }
+            reviewerEmail = normalizeEmail(reviewerEmail);
+            if (reviewerEmail == null) {
+                return INVALID_EMAIL_MESSAGE;
             }
 
             // Collect artboard Ids and validate they belong to this session's Opportunity
@@ -332,6 +377,15 @@ public without sharing class ArtboardReviewController {
             ];
             String submittedBy = String.isBlank(reviewerName) ? opp.Account.Name : reviewerName;
 
+            // Stamp the reviewer's email before recordSubmission: its
+            // Last_Submitted_At__c change fires the summary email flow, which
+            // reads Submitted_By_Email__c to copy the reviewer. This update
+            // leaves Last_Submitted_At__c alone, so it fires nothing itself.
+            update new Artboard_Review_Session__c(
+                Id                    = session.Id,
+                Submitted_By_Email__c = reviewerEmail
+            );
+
             // Record the submission on the session (prevents nothing — the token
             // stays usable until expiry or a newer round supersedes it). The
             // counts, submitter, change details, network id, and submission
@@ -409,24 +463,29 @@ public without sharing class ArtboardReviewController {
 
     /**
      * Records a firm quote request from the guest review page as an
-     * Artboard_Request__c. The record-triggered flow on that object sends the
-     * notification email to the Opportunity owner from the org-wide address
+     * Artboard_Request__c. The record-triggered flow on that object sends one
+     * notification email to the Opportunity owner and, when given, the
+     * requester's email address, from the org-wide address
      * configured for this site in B2B_Store_Defaults__mdt.
      *
      * @param token          Session token for authentication.
      * @param requesterName  Name entered by the reviewer.
      * @param artboardId     Artboard the quote is for (validated against the session).
      * @param quantity       Requested quantity.
+     * @param requesterEmail Optional reviewer email; when valid, the notification
+     *                       email goes to it as well as the Opportunity owner.
      */
     @AuraEnabled
     public static void submitQuoteRequest(
         String token,
         String requesterName,
         String artboardId,
-        Integer quantity
+        Integer quantity,
+        String requesterEmail
     ) {
         try {
             Artboard_Review_Session__c session = ArtboardTokenService.validateToken(token);
+            String email = resolveOptionalEmail(requesterEmail);
 
             insert new Artboard_Request__c(
                 Type__c           = 'Firm Quote',
@@ -435,6 +494,7 @@ public without sharing class ArtboardReviewController {
                 Artboard__c       = resolveSessionArtboardId(artboardId, session.Opportunity__c),
                 Requester_Name__c = String.isBlank(requesterName) ? 'A customer' : requesterName,
                 Quantity__c       = quantity,
+                Requester_Email__c = email,
                 Network_Id__c     = Network.getNetworkId()
             );
 
@@ -445,29 +505,50 @@ public without sharing class ArtboardReviewController {
 
     /**
      * Records a spec sample request from the guest review page as an
-     * Artboard_Request__c. The record-triggered flow on that object sends the
-     * notification email to the Opportunity owner from the org-wide address
+     * Artboard_Request__c. The record-triggered flow on that object sends one
+     * notification email to the Opportunity owner and, when given, the
+     * requester's email address, from the org-wide address
      * configured for this site in B2B_Store_Defaults__mdt.
      *
      * @param token          Session token for authentication.
      * @param requesterName  Name entered by the reviewer.
      * @param artboardId     Artboard the sample is for (validated against the session).
+     * @param requesterEmail Optional reviewer email; when valid, the notification
+     *                       email goes to it as well as the Opportunity owner.
+     * @throws AuraHandledException when the style's Special Program blocks samples.
      */
     @AuraEnabled
     public static void submitSpecSampleRequest(
         String token,
         String requesterName,
-        String artboardId
+        String artboardId,
+        String requesterEmail
     ) {
         try {
             Artboard_Review_Session__c session = ArtboardTokenService.validateToken(token);
+            String email = resolveOptionalEmail(requesterEmail);
+            Id sessionArtboardId = resolveSessionArtboardId(artboardId, session.Opportunity__c);
+
+            // Server-side twin of the hidden button: a crafted call can't
+            // request a sample for a style in a blocked Special Program.
+            if (sessionArtboardId != null) {
+                String artboardName = [
+                    SELECT Name FROM Artboard__c WHERE Id = :sessionArtboardId LIMIT 1
+                ].Name;
+                Set<String> blocked = getSampleBlockedProductCodes(
+                    new Set<String>{ artboardName }, session.Opportunity__c);
+                if (isSampleBlocked(artboardName, blocked)) {
+                    throw new AuraHandledException(SAMPLE_NOT_AVAILABLE_MESSAGE);
+                }
+            }
 
             insert new Artboard_Request__c(
                 Type__c           = 'Spec Sample',
                 Opportunity__c    = session.Opportunity__c,
                 Review_Session__c = session.Id,
-                Artboard__c       = resolveSessionArtboardId(artboardId, session.Opportunity__c),
+                Artboard__c       = sessionArtboardId,
                 Requester_Name__c = String.isBlank(requesterName) ? 'A customer' : requesterName,
+                Requester_Email__c = email,
                 Network_Id__c     = Network.getNetworkId()
             );
 
@@ -495,6 +576,131 @@ public without sharing class ArtboardReviewController {
             LIMIT  1
         ];
         return matches.isEmpty() ? null : matches[0].Id;
+    }
+
+    /**
+     * Trims and lower-cases an email address; returns null when it is blank,
+     * too long for the Email fields, or not a plausible address.
+     */
+    @TestVisible
+    private static String normalizeEmail(String email) {
+        if (String.isBlank(email)) return null;
+        String trimmed = email.trim().toLowerCase();
+        if (trimmed.length() > EMAIL_MAX_LENGTH) return null;
+        return EMAIL_PATTERN.matcher(trimmed).matches() ? trimmed : null;
+    }
+
+    /**
+     * Email for quote / spec sample requests, where it is optional: blank
+     * returns null, but a non-blank invalid address is rejected so the
+     * reviewer isn't left expecting a copy that can't be sent.
+     */
+    private static String resolveOptionalEmail(String email) {
+        if (String.isBlank(email)) return null;
+        String normalized = normalizeEmail(email);
+        if (normalized == null) throw new AuraHandledException(INVALID_EMAIL_MESSAGE);
+        return normalized;
+    }
+
+    /**
+     * Special Program values (case-insensitive) whose styles can't request a
+     * spec sample, from Artboard_Review_Setting__mdt.Default.
+     * Sample_Blocked_Special_Programs__c: values separated by commas,
+     * semicolons or new lines. Falls back to 'Quick' when the setting is blank.
+     */
+    @TestVisible
+    private static Set<String> getSampleBlockedPrograms() {
+        String raw = sampleBlockedProgramsOverride;
+        if (raw == null) {
+            Artboard_Review_Setting__mdt setting =
+                Artboard_Review_Setting__mdt.getInstance('Default');
+            raw = (setting != null && String.isNotBlank(setting.Sample_Blocked_Special_Programs__c))
+                ? setting.Sample_Blocked_Special_Programs__c
+                : DEFAULT_SAMPLE_BLOCKED_PROGRAMS;
+        }
+        return splitProgramValues(raw);
+    }
+
+    /**
+     * Splits a list of program values (setting text, or a multi-select
+     * picklist value) into trimmed, lower-cased entries.
+     */
+    private static Set<String> splitProgramValues(String raw) {
+        Set<String> values = new Set<String>();
+        if (String.isBlank(raw)) return values;
+        for (String part : raw.split('[,;\\r\\n]+')) {
+            if (String.isNotBlank(part)) values.add(part.trim().toLowerCase());
+        }
+        return values;
+    }
+
+    /**
+     * Returns the upper-cased product codes, among artboardNames, whose
+     * Product2.Special_Program_SAP__c is a blocked program.
+     *
+     * Artboard__c.Name is the product code. Products on the Opportunity's line
+     * items take precedence (a code can exist on several Product2 records);
+     * codes with no line item fall back to every Product2 with that code, and
+     * are blocked if any of them is in a blocked program.
+     *
+     * Two SOQL queries, O(n) in the number of artboards and matching products.
+     */
+    @TestVisible
+    private static Set<String> getSampleBlockedProductCodes(Set<String> artboardNames, Id opportunityId) {
+        Set<String> blockedCodes = new Set<String>();
+        Set<String> blockedPrograms = getSampleBlockedPrograms();
+        if (artboardNames == null || artboardNames.isEmpty() || blockedPrograms.isEmpty()) {
+            return blockedCodes;
+        }
+
+        Set<String> codes = new Set<String>();
+        for (String name : artboardNames) {
+            if (String.isNotBlank(name)) codes.add(name.trim().toUpperCase());
+        }
+        if (codes.isEmpty()) return blockedCodes;
+
+        // SOQL '=' / IN on text is case-insensitive, so upper-cased codes match.
+        Set<String> codesOnOpportunity = new Set<String>();
+        for (OpportunityLineItem oli : [
+            SELECT Product2.ProductCode, Product2.Special_Program_SAP__c
+            FROM   OpportunityLineItem
+            WHERE  OpportunityId = :opportunityId
+            AND    Product2.ProductCode IN :codes
+        ]) {
+            String code = oli.Product2.ProductCode.trim().toUpperCase();
+            codesOnOpportunity.add(code);
+            if (isBlockedProgram(oli.Product2.Special_Program_SAP__c, blockedPrograms)) {
+                blockedCodes.add(code);
+            }
+        }
+
+        Set<String> remaining = new Set<String>(codes);
+        remaining.removeAll(codesOnOpportunity);
+        if (!remaining.isEmpty()) {
+            for (Product2 p : [
+                SELECT ProductCode, Special_Program_SAP__c
+                FROM   Product2
+                WHERE  ProductCode IN :remaining
+            ]) {
+                if (isBlockedProgram(p.Special_Program_SAP__c, blockedPrograms)) {
+                    blockedCodes.add(p.ProductCode.trim().toUpperCase());
+                }
+            }
+        }
+        return blockedCodes;
+    }
+
+    private static Boolean isBlockedProgram(Object programValue, Set<String> blockedPrograms) {
+        if (programValue == null) return false;
+        for (String value : splitProgramValues(String.valueOf(programValue))) {
+            if (blockedPrograms.contains(value)) return true;
+        }
+        return false;
+    }
+
+    private static Boolean isSampleBlocked(String artboardName, Set<String> blockedCodes) {
+        return String.isNotBlank(artboardName)
+            && blockedCodes.contains(artboardName.trim().toUpperCase());
     }
 
     /**
