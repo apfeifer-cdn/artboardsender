@@ -1,0 +1,13 @@
+<html><head></head><body style="margin:0;padding:24px;background-color:#ffffff;font-family:Arial,Helvetica,sans-serif;color:#222;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="width:600px;max-width:600px;text-align:left;">
+<tr><td>
+<h2 style="color:#1B4F9E;margin:0 0 16px 0;">Quote Requested</h2>
+<p style="margin:0 0 16px 0;"><strong>{{{Artboard_Request__c.Requester_Name__c}}}</strong> has requested a quote for opportunity <strong>{{{Artboard_Request__c.Opportunity_Name__c}}}</strong> ({{{Artboard_Request__c.Account_Name__c}}}).</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;width:100%;font-size:15px;">
+<tr><td style="padding:8px;background:#f5f5f5;width:180px;"><strong>Style</strong></td><td style="padding:8px;">{{{Artboard_Request__c.Artboard_Name__c}}}</td></tr>
+<tr><td style="padding:8px;background:#f5f5f5;width:180px;"><strong>Quantity</strong></td><td style="padding:8px;">{{{Artboard_Request__c.Quantity__c}}}</td></tr>
+</table>
+<p style="margin:16px 0 0 0;">Open <strong>{{{Artboard_Request__c.Name}}}</strong> in Salesforce to follow up with the customer.</p>
+</td></tr>
+</table>
+</body></html>

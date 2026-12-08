@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Last_Submitted_At__c</fullName>
+    <description>When the most recent review submission came in on this session. Stamped by ArtboardTokenService.recordSubmission on every submission; the Artboard Review Summary Email flow fires when this changes, so each submission (customer or end user) emails the Opportunity owner, while superseding a session never does.</description>
+    <externalId>false</externalId>
+    <label>Last Submitted At</label>
+    <required>false</required>
+    <trackHistory>false</trackHistory>
+    <trackTrending>false</trackTrending>
+    <type>DateTime</type>
+</CustomField>

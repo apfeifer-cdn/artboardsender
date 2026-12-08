@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomNotificationType xmlns="http://soap.sforce.com/2006/04/metadata">
+    <customNotifTypeName>Artboard_Review_Notification</customNotifTypeName>
+    <description>Notifies the Opportunity Owner when a distributor submits artboard review decisions (approvals or change requests).</description>
+    <desktop>true</desktop>
+    <masterLabel>Artboard Review Notification</masterLabel>
+    <mobile>true</mobile>
+</CustomNotificationType>

@@ -1,0 +1,15 @@
+<html><head></head><body style="margin:0;padding:24px;background-color:#ffffff;font-family:Arial,Helvetica,sans-serif;color:#222;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="width:600px;max-width:600px;text-align:left;">
+<tr><td>
+<h2 style="color:#1B4F9E;margin:0 0 16px 0;">Artboard Review Submitted</h2>
+<p style="margin:0 0 16px 0;"><strong>{{{Artboard_Review_Session__c.Submitted_By__c}}}</strong> has reviewed the artboard(s) for opportunity <strong>{{{Artboard_Review_Session__c.Opportunity_Name__c}}}</strong> ({{{Artboard_Review_Session__c.Account_Name__c}}}).</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;width:100%;font-size:15px;">
+<tr><td style="padding:8px;background:#f5f5f5;width:180px;"><strong>Approved</strong></td><td style="padding:8px;">{{{Artboard_Review_Session__c.Approved_Count__c}}} design(s)</td></tr>
+<tr><td style="padding:8px;background:#f5f5f5;width:180px;"><strong>Changes Requested</strong></td><td style="padding:8px;">{{{Artboard_Review_Session__c.Changes_Required_Count__c}}} design(s)</td></tr>
+<tr><td style="padding:8px;background:#f5f5f5;width:180px;"><strong>Review Round</strong></td><td style="padding:8px;">{{{Artboard_Review_Session__c.Round_Number__c}}}</td></tr>
+</table>
+{{{Artboard_Review_Session__c.Changes_Requested_Details__c}}}
+<p style="margin:16px 0 0 0;">Please log in to Salesforce to review the comments and take action.</p>
+</td></tr>
+</table>
+</body></html>

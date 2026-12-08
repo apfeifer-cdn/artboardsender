@@ -1,0 +1,416 @@
+<template>
+    <div class="review-page-wrapper">
+
+        <!-- Loading state -->
+        <template if:true={isLoading}>
+            <div class="loading-container">
+                <div class="spinner-wrapper">
+                    <div class="spinner"></div>
+                    <p class="loading-text">Loading your designs...</p>
+                </div>
+            </div>
+        </template>
+
+        <!-- Error / Invalid token state -->
+        <template if:true={isError}>
+            <div class="state-container">
+                <div class="state-card">
+                    <div class="state-icon state-icon--error">&#10007;</div>
+                    <h1 class="state-title">{errorMessage}</h1>
+                    <p class="state-subtitle">
+                        Please contact your representative if you believe this is a mistake.
+                    </p>
+                </div>
+            </div>
+        </template>
+
+        <!-- Success state (post-submit) -->
+        <template if:true={isSubmitted}>
+            <div class="state-container">
+                <div class="state-card">
+                    <template if:true={branding.logoUrl}>
+                        <img class="brand-logo" src={branding.logoUrl} alt={branding.displayName} />
+                    </template>
+                    <div class="state-icon state-icon--success">&#10003;</div>
+                    <h1 class="state-title">Thank You!</h1>
+                    <p class="state-subtitle">
+                        Your review has been submitted successfully.
+                        Your representative will be in touch if any revisions are needed.
+                    </p>
+                    <p class="state-redirect-note">Taking you to the homepage in a few seconds&hellip;</p>
+                    <button class="state-home-btn" onclick={handleGoHome}>Continue to Homepage</button>
+                </div>
+            </div>
+        </template>
+
+        <!-- Main review content -->
+        <template if:true={isReady}>
+
+            <!-- Brand header -->
+            <header class="brand-header">
+                <div class="brand-header-inner">
+                    <template if:true={branding.logoUrl}>
+                        <img class="brand-logo" src={branding.logoUrl} alt={branding.displayName} />
+                    </template>
+                    <template if:false={branding.logoUrl}>
+                        <h2 class="brand-name">{branding.displayName}</h2>
+                    </template>
+                    <template if:true={branding.tagline}>
+                        <p class="brand-tagline">{branding.tagline}</p>
+                    </template>
+                </div>
+            </header>
+
+            <!-- Page intro -->
+            <div class="page-intro">
+                <h1 class="page-title">Design Review</h1>
+                <p class="page-subtitle">
+                    Please review each design below and let us know if you approve it
+                    or would like any changes. Your feedback link expires
+                    on <strong>{session.expiryFormatted}</strong>.
+                </p>
+            </div>
+
+            <!-- Download bar -->
+            <div class="download-bar">
+                <div class="download-bar-left">
+                    <label class="select-all-label">
+                        <input
+                            type="checkbox"
+                            checked={allSelected}
+                            onchange={handleSelectAll}
+                        />
+                        <span>Select All</span>
+                    </label>
+                    <span class="selected-count">{selectedCountLabel}</span>
+                </div>
+                <button
+                    class="download-btn"
+                    disabled={noFilesSelected}
+                    onclick={handleDownloadSelected}
+                >
+                    &#8681; Download Selected (.ZIP)
+                </button>
+            </div>
+
+            <!-- Reviewer name capture -->
+            <div class="reviewer-name-section">
+                <label class="field-label" for="reviewerName">Your Name <span class="required">*</span></label>
+                <input
+                    type="text"
+                    id="reviewerName"
+                    class="text-input"
+                    placeholder="Enter your name"
+                    value={reviewerName}
+                    onchange={handleReviewerNameChange}
+                    maxlength="100"
+                />
+            </div>
+
+            <!-- Artboard cards -->
+            <div class="artboards-container">
+                <template for:each={artboards} for:item="ab">
+                    <div key={ab.artboardId} class={ab.cardClass}>
+
+                        <!-- Artboard header -->
+                        <div class="artboard-card-header">
+                            <div class="artboard-header-row">
+                                <div class="artboard-header-select">
+                                    <input
+                                        type="checkbox"
+                                        checked={ab.selected}
+                                        data-artboard-id={ab.artboardId}
+                                        onchange={handleSelectArtboard}
+                                    />
+                                </div>
+                                <div class="artboard-header-info">
+                                    <h2 class="artboard-title">{ab.artboardName}</h2>
+                                    <template if:true={ab.endUserName}>
+                                        <p class="artboard-subtitle">For: {ab.endUserName}</p>
+                                    </template>
+                                </div>
+                                <template if:true={ab.isDropped}>
+                                    <span class="dropped-badge">Dropped</span>
+                                </template>
+                            </div>
+                        </div>
+
+                        <!-- Artboard image -->
+                        <div class="artboard-image-container">
+                            <template if:true={ab.fileDownloadUrl}>
+                                <img
+                                    src={ab.fileDownloadUrl}
+                                    alt={ab.artboardName}
+                                    class={ab.imageClass}
+                                    onclick={handleImageClick}
+                                    data-src={ab.fileDownloadUrl}
+                                />
+                                <p class="image-hint">Click to enlarge</p>
+                            </template>
+                            <template if:false={ab.fileDownloadUrl}>
+                                <div class="no-image-placeholder">
+                                    <p>Design file not yet available. Please check back later.</p>
+                                </div>
+                            </template>
+                        </div>
+
+                        <!-- Version history toggle -->
+                        <div class="version-history-section">
+                            <button
+                                class="version-toggle-btn"
+                                data-artboard-id={ab.artboardId}
+                                onclick={handleVersionToggle}
+                            >
+                                Version History
+                                <span class="version-toggle-arrow">{ab.versionArrow}</span>
+                            </button>
+                            <template if:true={ab.showVersionHistory}>
+                                <div class="version-history-list">
+                                    <template if:true={ab.versionHistoryLoading}>
+                                        <p class="version-loading">Loading...</p>
+                                    </template>
+                                    <template if:false={ab.versionHistoryLoading}>
+                                        <template if:true={ab.versionHistory.length}>
+                                            <template for:each={ab.versionHistory} for:item="v">
+                                                <div key={v.versionNumber} class={v.rowClass}>
+                                                    <!-- Clickable header row: opens image in lightbox -->
+                                                    <div class="version-row-main" data-url={v.fileDownloadUrl} onclick={handleVersionPreview}>
+                                                        <template if:true={v.fileDownloadUrl}>
+                                                            <img class="version-thumbnail" src={v.fileDownloadUrl} alt="" onerror={handleVersionThumbnailError} />
+                                                        </template>
+                                                        <div class="version-row-info">
+                                                            <div class="version-row-top">
+                                                                <span class="version-num">v{v.versionNumber}</span>
+                                                                <span class="version-date">{v.uploadedDate}</span>
+                                                            </div>
+                                                            <div class="version-badges">
+                                                                <template if:true={v.isCurrent}>
+                                                                    <span class="version-current-badge">Current</span>
+                                                                </template>
+                                                                <template if:true={v.reviewActionLabel}>
+                                                                    <span class={v.actionBadgeClass}>{v.reviewActionLabel}</span>
+                                                                </template>
+                                                                <span class="version-view-hint">View ↗</span>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                    <!-- Inline feedback from that review round -->
+                                                    <template if:true={v.reviewComment}>
+                                                        <div class="version-feedback">
+                                                            <p class="version-feedback-comment">"{v.reviewComment}"</p>
+                                                            <p class="version-feedback-meta">{v.reviewerName} &middot; {v.reviewDate}</p>
+                                                        </div>
+                                                    </template>
+                                                </div>
+                                            </template>
+                                        </template>
+                                        <template if:false={ab.versionHistory.length}>
+                                            <p class="version-empty">No version history available.</p>
+                                        </template>
+                                    </template>
+                                </div>
+                            </template>
+                        </div>
+
+                        <!-- Decision buttons (hidden when dropped) -->
+                        <template if:false={ab.isDropped}>
+                            <div class="decision-section">
+                                <p class="decision-label">Your Decision:</p>
+                                <div class="decision-buttons">
+                                    <button
+                                        class={ab.approveButtonClass}
+                                        data-artboard-id={ab.artboardId}
+                                        data-action="Approved"
+                                        onclick={handleDecision}
+                                    >
+                                        &#10003; Approve This Design
+                                    </button>
+                                    <button
+                                        class={ab.changesButtonClass}
+                                        data-artboard-id={ab.artboardId}
+                                        data-action="Changes Requested"
+                                        onclick={handleDecision}
+                                    >
+                                        &#9998; Request Changes
+                                    </button>
+                                </div>
+                                <div class="secondary-buttons">
+                                    <button
+                                        class="secondary-btn"
+                                        data-artboard-id={ab.artboardId}
+                                        data-artboard-name={ab.artboardName}
+                                        onclick={handleSpecSample}
+                                    >
+                                        Request a Spec Sample
+                                    </button>
+                                    <button
+                                        class="secondary-btn"
+                                        data-artboard-id={ab.artboardId}
+                                        data-artboard-name={ab.artboardName}
+                                        onclick={handleQuoteRequest}
+                                    >
+                                        Request a Quote
+                                    </button>
+                                </div>
+                            </div>
+                        </template>
+
+                        <!-- Comment box (shown when Changes Requested) -->
+                        <template if:true={ab.showCommentBox}>
+                            <div class="comment-section">
+                                <label class="field-label" for={ab.commentFieldId}>
+                                    Please describe the changes needed: <span class="required">*</span>
+                                </label>
+                                <textarea
+                                    id={ab.commentFieldId}
+                                    class="comment-textarea"
+                                    placeholder="Be as specific as possible about what you'd like changed..."
+                                    data-artboard-id={ab.artboardId}
+                                    onchange={handleCommentChange}
+                                    rows="4"
+                                >{ab.comment}</textarea>
+                            </div>
+                        </template>
+
+                        <!-- Drop / Restore button -->
+                        <div class="drop-section">
+                            <template if:false={ab.isDropped}>
+                                <button
+                                    class="drop-btn"
+                                    data-artboard-id={ab.artboardId}
+                                    onclick={handleDrop}
+                                >
+                                    &#x2715; Drop This Style
+                                </button>
+                            </template>
+                            <template if:true={ab.isDropped}>
+                                <p class="dropped-message">This style has been dropped.</p>
+                                <button
+                                    class="restore-btn"
+                                    data-artboard-id={ab.artboardId}
+                                    onclick={handleRestore}
+                                >
+                                    &#8635; Restore This Style
+                                </button>
+                            </template>
+                        </div>
+
+                    </div>
+                </template>
+            </div>
+
+            <!-- Validation message -->
+            <template if:true={validationMessage}>
+                <div class="validation-message">
+                    {validationMessage}
+                </div>
+            </template>
+
+            <!-- Submit button -->
+            <div class="submit-section">
+                <button
+                    class="submit-button"
+
+                    onclick={handleSubmit}
+                    disabled={isSubmitting}
+                >
+                    <template if:true={isSubmitting}>
+                        Submitting...
+                    </template>
+                    <template if:false={isSubmitting}>
+                        Submit My Review
+                    </template>
+                </button>
+                <p class="submit-disclaimer">
+                    By submitting, you confirm that you have reviewed all designs above.
+                </p>
+            </div>
+
+        </template>
+
+        <!-- Lightbox -->
+        <template if:true={lightboxSrc}>
+            <div class="lightbox-overlay" onclick={closeLightbox}>
+                <div class="lightbox-container">
+                    <button class="lightbox-close" onclick={closeLightbox}>&times;</button>
+                    <img src={lightboxSrc} alt="Design" class="lightbox-image" />
+                </div>
+            </div>
+        </template>
+
+        <!-- Firm Quote Modal -->
+        <template if:true={showQuoteModal}>
+            <div class="modal-overlay" onclick={closeQuoteModal}>
+                <div class="modal-card" onclick={stopPropagation}>
+                    <div class="modal-header">
+                        <h2 class="modal-title">Request a Quote</h2>
+                        <button class="modal-close" onclick={closeQuoteModal}>&times;</button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="modal-intro">
+                            Tell us a little more so we can put together the right quote for <strong>{quoteArtboardLabel}</strong>.
+                        </p>
+                        <label class="field-label">Quantity <span class="required">*</span></label>
+                        <input
+                            type="number"
+                            class="text-input"
+                            placeholder="e.g. 500"
+                            min="1"
+                            value={quoteQuantity}
+                            onchange={handleQuoteQuantityChange}
+                        />
+<template if:true={quoteValidationMessage}>
+                            <p class="quote-validation">{quoteValidationMessage}</p>
+                        </template>
+                    </div>
+                    <div class="modal-footer">
+                        <button class="modal-cancel-btn" onclick={closeQuoteModal}>Cancel</button>
+                        <button
+                            class="modal-submit-btn"
+        
+                            disabled={isQuoteSubmitting}
+                            onclick={handleQuoteSubmit}
+                        >
+                            <template if:true={isQuoteSubmitting}>Sending...</template>
+                            <template if:false={isQuoteSubmitting}>Send Quote Request</template>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </template>
+
+        <!-- Spec Sample Modal -->
+        <template if:true={showSpecSampleModal}>
+            <div class="modal-overlay" onclick={closeSpecSampleModal}>
+                <div class="modal-card" onclick={stopPropagation}>
+                    <div class="modal-header">
+                        <h2 class="modal-title">Request a Spec Sample</h2>
+                        <button class="modal-close" onclick={closeSpecSampleModal}>&times;</button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="modal-intro">
+                            We'll let your representative know you'd like a spec sample of <strong>{specSampleArtboardLabel}</strong>.
+                            They'll be in touch to arrange the details.
+                        </p>
+                        <template if:true={specSampleValidationMessage}>
+                            <p class="quote-validation">{specSampleValidationMessage}</p>
+                        </template>
+                    </div>
+                    <div class="modal-footer">
+                        <button class="modal-cancel-btn" onclick={closeSpecSampleModal}>Cancel</button>
+                        <button
+                            class="modal-submit-btn"
+        
+                            disabled={isSpecSampleSubmitting}
+                            onclick={handleSpecSampleSubmit}
+                        >
+                            <template if:true={isSpecSampleSubmitting}>Sending...</template>
+                            <template if:false={isSpecSampleSubmitting}>Send Request</template>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </template>
+
+    </div>
+</template>

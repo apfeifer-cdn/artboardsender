@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<EmailTemplate xmlns="http://soap.sforce.com/2006/04/metadata">
+    <available>true</available>
+    <description>Sent to the Opportunity owner when a customer requests a spec sample from the guest artboard review page. Sent by the Artboard Request Notification flow from the org-wide address configured in B2B_Store_Defaults__mdt.</description>
+    <encodingKey>UTF-8</encodingKey>
+    <name>Artboard Spec Sample Request</name>
+    <relatedEntityType>Artboard_Request__c</relatedEntityType>
+    <style>none</style>
+    <subject>Spec Sample Requested for {{{Artboard_Request__c.Opportunity_Name__c}}}</subject>
+    <type>custom</type>
+    <uiType>SFX</uiType>
+</EmailTemplate>

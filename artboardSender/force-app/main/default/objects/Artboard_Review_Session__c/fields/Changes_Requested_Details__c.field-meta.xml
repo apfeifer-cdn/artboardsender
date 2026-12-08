@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Changes_Requested_Details__c</fullName>
+    <description>Pre-rendered HTML list of the artboards marked Changes Requested in this round, with the customer's comments. Built by ArtboardReviewController.submitReview and merged into the Artboard Review Summary email template. Null when every design was approved.</description>
+    <externalId>false</externalId>
+    <label>Changes Requested Details</label>
+    <length>32768</length>
+    <required>false</required>
+    <trackHistory>false</trackHistory>
+    <trackTrending>false</trackTrending>
+    <type>Html</type>
+    <unique>false</unique>
+    <visibleLines>10</visibleLines>
+</CustomField>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Brand_Text_Color__c</fullName>
+    <description>Hex color (e.g. #FFFFFF) used for text and icons drawn on top of the Brand Primary Color background (header, submit button, badges). Allows primary and text colors to be configured independently so the brand still looks correct when the primary color is light.</description>
+    <externalId>false</externalId>
+    <inlineHelpText>Hex color for text/icons sitting on top of Brand Primary Color (e.g. #FFFFFF). Defaults to white if blank.</inlineHelpText>
+    <label>Brand Text Color</label>
+    <length>7</length>
+    <required>false</required>
+    <trackFeedHistory>false</trackFeedHistory>
+    <trackHistory>false</trackHistory>
+    <trackTrending>false</trackTrending>
+    <type>Text</type>
+    <unique>false</unique>
+</CustomField>

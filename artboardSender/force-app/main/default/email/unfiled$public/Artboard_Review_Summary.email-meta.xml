@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<EmailTemplate xmlns="http://soap.sforce.com/2006/04/metadata">
+    <available>true</available>
+    <description>Sent to the Opportunity owner when a customer completes their artboard review on the guest review page. Sent by the Artboard Review Summary Email flow from the org-wide address configured in B2B_Store_Defaults__mdt.</description>
+    <encodingKey>UTF-8</encodingKey>
+    <name>Artboard Review Summary</name>
+    <relatedEntityType>Artboard_Review_Session__c</relatedEntityType>
+    <style>none</style>
+    <subject>Action Required: Artboard Review Submitted for {{{Artboard_Review_Session__c.Opportunity_Name__c}}}</subject>
+    <type>custom</type>
+    <uiType>SFX</uiType>
+</EmailTemplate>

@@ -1,0 +1,54 @@
+List<String> productCodes = new List<String>{
+    'C26-A1B2C',
+    'C26-D3E4F'
+    // ← add more product codes here
+};
+
+Map<String, String> imageUrlByCode = new Map<String, String>();
+for (Product2 p : [
+    SELECT ProductCode, Image_SAP__c
+    FROM   Product2
+    WHERE  ProductCode IN :productCodes
+    AND    Image_SAP__c != null
+]) {
+    imageUrlByCode.put(p.ProductCode.toUpperCase(), p.Image_SAP__c);
+}
+
+Http http = new Http();
+List<ContentVersion> toInsert = new List<ContentVersion>();
+
+// All callouts must complete before any DML
+for (String productCode : productCodes) {
+    String code     = productCode.toUpperCase();
+    String imageUrl = imageUrlByCode.get(code);
+
+    if (imageUrl == null) {
+        System.debug('No Image_SAP__c found for product code: ' + code);
+        continue;
+    }
+
+    HttpRequest req = new HttpRequest();
+    req.setEndpoint(imageUrl);
+    req.setMethod('GET');
+    req.setTimeout(60000);
+
+    HttpResponse res = http.send(req);
+    if (res.getStatusCode() != 200) {
+        System.debug('Fetch failed for ' + code + ': ' + res.getStatus());
+        continue;
+    }
+
+    toInsert.add(new ContentVersion(
+        Title           = code + '.jpg',
+        PathOnClient    = code + '.jpg',
+        VersionData     = res.getBodyAsBlob(),
+        Product_Code__c = code
+    ));
+}
+
+// DML after all callouts are done
+insert toInsert;
+for (ContentVersion cv : toInsert) {
+    System.debug('ContentVersion created: ' + cv.Id + ' — ' + cv.Title);
+}
+
