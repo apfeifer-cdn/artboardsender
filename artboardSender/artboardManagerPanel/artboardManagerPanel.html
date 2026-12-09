@@ -1,0 +1,419 @@
+<template>
+    <lightning-card title="Artboard Manager" icon-name="custom:custom85">
+
+        <!-- Header actions -->
+        <div slot="actions">
+            <lightning-button-group>
+                <lightning-button
+                    label="Add Artboard"
+                    icon-name="utility:add"
+                    onclick={handleAddArtboard}
+                ></lightning-button>
+                <lightning-button
+                    label="Start Review"
+                    icon-name="utility:link"
+                    variant="brand"
+                    disabled={isSendDisabled}
+                    onclick={handleStartReview}
+                ></lightning-button>
+            </lightning-button-group>
+        </div>
+
+        <div class="slds-p-around_medium">
+
+            <!-- Loading spinner -->
+            <template if:true={isLoading}>
+                <lightning-spinner alternative-text="Loading artboards..." size="small"></lightning-spinner>
+            </template>
+
+            <!-- Error state -->
+            <template if:true={errorMessage}>
+                <div class="slds-notify slds-notify_alert slds-alert_error" role="alert">
+                    <span class="slds-assistive-text">Error</span>
+                    <p>{errorMessage}</p>
+                </div>
+            </template>
+
+            <!-- Active review link (copy for customer) -->
+            <template if:true={activeReviewUrl}>
+                <div class="slds-box slds-theme_shade slds-m-bottom_medium">
+                    <p class="slds-text-title_bold slds-m-bottom_x-small">Active Review Link</p>
+                    <div class="slds-grid slds-gutters slds-grid_vertical-align-center">
+                        <div class="slds-col">
+                            <lightning-input
+                                type="url"
+                                value={activeReviewUrl}
+                                readonly
+                                label=""
+                            ></lightning-input>
+                        </div>
+                        <div class="slds-col slds-grow-none">
+                            <lightning-button
+                                label="Copy Link"
+                                icon-name="utility:copy"
+                                onclick={handleCopyLink}
+                            ></lightning-button>
+                        </div>
+                    </div>
+                </div>
+            </template>
+
+            <!-- Empty state -->
+            <template if:true={isEmpty}>
+                <div class="slds-illustration slds-illustration_small slds-p-vertical_x-large">
+                    <p class="slds-text-body_regular slds-text-color_weak">
+                        No artboards yet. Click "Add Artboard" to get started.
+                    </p>
+                </div>
+            </template>
+
+            <!-- Artboard cards -->
+            <template if:false={isEmpty}>
+
+                <!-- Bulk actions -->
+                <div class="slds-grid slds-wrap slds-grid_vertical-align-center slds-m-bottom_small bulk-bar">
+                    <div class="slds-col slds-grow">
+                        <lightning-input
+                            type="checkbox"
+                            label="Select all"
+                            checked={allSelectableSelected}
+                            disabled={isSelectAllDisabled}
+                            onchange={handleSelectAllArtboards}
+                        ></lightning-input>
+                    </div>
+                    <div class="slds-col slds-grow-none bulk-bar-actions">
+                        <template if:true={draftsWithoutArtCount}>
+                            <lightning-button
+                                variant="base"
+                                label={selectDraftsWithoutArtLabel}
+                                onclick={handleSelectDraftsWithoutArt}
+                            ></lightning-button>
+                        </template>
+                        <lightning-button
+                            label="Check for Art Files"
+                            icon-name="utility:refresh"
+                            onclick={handleRecheckFiles}
+                            class="slds-m-left_x-small"
+                        ></lightning-button>
+                        <lightning-button
+                            label={cancelSelectedLabel}
+                            icon-name="utility:close"
+                            variant="destructive-text"
+                            disabled={isCancelSelectedDisabled}
+                            onclick={handleCancelSelected}
+                            class="slds-m-left_x-small"
+                        ></lightning-button>
+                    </div>
+                </div>
+
+                <template for:each={artboards} for:item="ab">
+                    <div key={ab.id} class="slds-box slds-m-bottom_small artboard-card">
+
+                        <!-- Card header -->
+                        <div class="slds-grid slds-gutters slds-grid_vertical-align-center slds-m-bottom_x-small">
+                            <div class="slds-col slds-grow-none">
+                                <template if:true={ab.isSelectable}>
+                                    <lightning-input
+                                        type="checkbox"
+                                        label="Select"
+                                        variant="label-hidden"
+                                        checked={ab.selected}
+                                        data-id={ab.id}
+                                        onchange={handleSelectArtboard}
+                                    ></lightning-input>
+                                </template>
+                            </div>
+                            <div class="slds-col">
+                                <p class="slds-text-heading_small">
+                                    {ab.name}
+                                    <template if:true={ab.endUserName}>
+                                        <span class="slds-text-body_small slds-text-color_weak">
+                                            &nbsp;&mdash;&nbsp;{ab.endUserName}
+                                        </span>
+                                    </template>
+                                </p>
+                                <p class="slds-text-body_small slds-text-color_weak">Version {ab.version}</p>
+                            </div>
+                            <div class="slds-col slds-grow-none">
+                                <lightning-badge label={ab.status} class={ab.statusClass}></lightning-badge>
+                            </div>
+                            <!-- Actions menu -->
+                            <div class="slds-col slds-grow-none">
+                                <lightning-button-menu
+                                    alternative-text="Actions"
+                                    icon-size="x-small"
+                                    data-id={ab.id}
+                                    onselect={handleMenuSelect}
+                                >
+                                    <lightning-menu-item
+                                        value="viewComments"
+                                        label="View Comment History"
+                                        data-id={ab.id}
+                                    ></lightning-menu-item>
+                                    <template if:true={ab.isChangesRequested}>
+                                        <lightning-menu-item
+                                            value="resetRevision"
+                                            label="Mark as Ready for New File"
+                                            data-id={ab.id}
+                                        ></lightning-menu-item>
+                                    </template>
+                                    <template if:false={ab.isDropped}>
+                                        <lightning-menu-item
+                                            value="drop"
+                                            label="Drop This Style"
+                                            data-id={ab.id}
+                                        ></lightning-menu-item>
+                                    </template>
+                                    <template if:true={ab.isDropped}>
+                                        <lightning-menu-item
+                                            value="restore"
+                                            label="Restore This Style"
+                                            data-id={ab.id}
+                                        ></lightning-menu-item>
+                                    </template>
+                                    <lightning-menu-item
+                                        value="cancel"
+                                        label="Cancel Artboard"
+                                        data-id={ab.id}
+                                    ></lightning-menu-item>
+                                </lightning-button-menu>
+                            </div>
+                        </div>
+
+                        <!-- Artboard image / file status -->
+                        <template if:true={ab.fileDownloadUrl}>
+                            <div class="slds-m-bottom_small artboard-thumbnail-container">
+                                <a href={ab.fileDownloadUrl} target="_blank">
+                                    <img
+                                        src={ab.fileDownloadUrl}
+                                        alt={ab.name}
+                                        class="artboard-thumbnail"
+                                        onerror={handleImageError}
+                                        data-id={ab.id}
+                                    />
+                                </a>
+                            </div>
+                        </template>
+                        <template if:false={ab.fileDownloadUrl}>
+                            <div class="slds-m-bottom_small file-status-indicator">
+                                <template if:true={ab.isFileAvailable}>
+                                    <div class="slds-box slds-theme_shade slds-text-align_center">
+                                        <lightning-icon icon-name="utility:check" size="x-small" variant="success"></lightning-icon>
+                                        <span class="slds-m-left_x-small slds-text-body_small">
+                                            File ready &mdash; will be linked when sent for review
+                                        </span>
+                                    </div>
+                                </template>
+                                <template if:true={ab.isFileMissing}>
+                                    <div class="slds-box slds-text-align_center file-missing-box">
+                                        <lightning-icon icon-name="utility:warning" size="x-small" variant="warning"></lightning-icon>
+                                        <span class="slds-m-left_x-small slds-text-body_small">
+                                            Awaiting file from design tool &mdash; no JPG found for {ab.name}
+                                        </span>
+                                    </div>
+                                </template>
+                            </div>
+                        </template>
+
+                        <!-- Dates -->
+                        <div class="slds-grid slds-gutters slds-m-bottom_x-small">
+                            <template if:true={ab.sentDate}>
+                                <div class="slds-col">
+                                    <p class="slds-text-body_small">
+                                        <lightning-icon icon-name="utility:email" size="xx-small"></lightning-icon>
+                                        &nbsp;Sent: {ab.sentDate}
+                                    </p>
+                                </div>
+                            </template>
+                            <template if:true={ab.approvedDate}>
+                                <div class="slds-col">
+                                    <p class="slds-text-body_small slds-text-color_success">
+                                        <lightning-icon icon-name="utility:check" size="xx-small"></lightning-icon>
+                                        &nbsp;Approved: {ab.approvedDate}
+                                    </p>
+                                </div>
+                            </template>
+                        </div>
+
+                        <!-- Customer comments (read-only) -->
+                        <template if:true={ab.customerComments}>
+                            <div class="slds-box slds-theme_shade slds-m-bottom_x-small">
+                                <p class="slds-text-title_bold slds-text-color_weak" style="font-size:11px;text-transform:uppercase;">Customer Comments</p>
+                                <p class="slds-text-body_small">{ab.customerComments}</p>
+                            </div>
+                        </template>
+
+                    </div>
+                </template>
+            </template>
+
+        </div>
+    </lightning-card>
+
+    <!-- Add Artboard Modal -->
+    <template if:true={showAddModal}>
+        <section role="dialog" tabindex="-1" class="slds-modal slds-fade-in-open">
+            <div class="slds-modal__container">
+                <header class="slds-modal__header">
+                    <h2 class="slds-text-heading_medium">Add Artboards</h2>
+                    <button class="slds-button slds-button_icon slds-modal__close" onclick={closeAddModal}>
+                        <lightning-icon icon-name="utility:close" size="small"></lightning-icon>
+                    </button>
+                </header>
+                <div class="slds-modal__content slds-p-around_medium">
+
+                    <template if:false={showManualEntry}>
+                        <template if:true={isLoadingProducts}>
+                            <div class="slds-align_absolute-center slds-p-vertical_medium">
+                                <lightning-spinner alternative-text="Loading products" size="small"></lightning-spinner>
+                            </div>
+                        </template>
+
+                        <template if:false={isLoadingProducts}>
+                            <template if:true={productOptions.length}>
+                                <p class="slds-text-title_bold slds-m-bottom_x-small">Select products from this Opportunity:</p>
+                                <template if:true={hasReplaceableProducts}>
+                                    <p class="slds-text-body_small slds-text-color_weak slds-m-bottom_x-small">
+                                        Products marked "Replaces draft" already have a draft with no art file.
+                                        Selecting one cancels that draft and creates a new one.
+                                    </p>
+                                </template>
+
+                                <template if:true={hasAvailableProducts}>
+                                    <label class="slds-checkbox slds-m-bottom_small">
+                                        <input type="checkbox" checked={allAvailableSelected} onchange={handleSelectAll} />
+                                        <span class="slds-checkbox_faux"></span>
+                                        <span class="slds-form-element__label slds-text-body_small">Select all</span>
+                                    </label>
+                                </template>
+
+                                <div class="product-list">
+                                    <template for:each={productOptions} for:item="p">
+                                        <div key={p.productCode} class="product-row">
+                                            <label class="slds-checkbox">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={p.selected}
+                                                    disabled={p.disabled}
+                                                    data-code={p.productCode}
+                                                    onchange={handleProductToggle} />
+                                                <span class="slds-checkbox_faux"></span>
+                                                <span class="slds-form-element__label product-label">
+                                                    <span class="product-code">{p.productCode}</span>
+                                                    <span class="product-name">{p.productName}</span>
+                                                    <template if:true={p.qtyLabel}>
+                                                        <span class="product-qty">{p.qtyLabel}</span>
+                                                    </template>
+                                                    <template if:true={p.alreadyAdded}>
+                                                        <span class="product-added-badge">Already added</span>
+                                                    </template>
+                                                    <template if:true={p.replacesDrafts}>
+                                                        <span class="product-replace-badge">Replaces draft</span>
+                                                    </template>
+                                                </span>
+                                            </label>
+                                        </div>
+                                    </template>
+                                </div>
+                            </template>
+
+                            <template if:false={productOptions.length}>
+                                <div class="slds-box slds-theme_shade slds-text-align_center">
+                                    <p class="slds-text-body_regular">No products found on this Opportunity.</p>
+                                    <p class="slds-text-body_small slds-text-color_weak slds-m-top_x-small">
+                                        Add products to the Opportunity or enter a code manually below.
+                                    </p>
+                                </div>
+                            </template>
+                        </template>
+                    </template>
+
+                    <template if:true={showManualEntry}>
+                        <lightning-input
+                            type="text"
+                            label="Product Code"
+                            placeholder="e.g. C26-A1B2C"
+                            value={newArtboardProductCode}
+                            onchange={handleProductCodeChange}
+                            required
+                            max-length="10"
+                            pattern="[A-Za-z0-9\-]+"
+                            message-when-pattern-mismatch="Product code must be alphanumeric (dashes allowed)"
+                        ></lightning-input>
+                    </template>
+
+                    <lightning-record-picker
+                        label="End User (optional)"
+                        placeholder="Search End Users..."
+                        object-api-name="End_User__c"
+                        value={newArtboardEndUserId}
+                        onchange={handleEndUserChange}
+                        class="slds-m-top_medium"
+                    ></lightning-record-picker>
+                    <lightning-textarea
+                        label="Internal Notes"
+                        value={newArtboardNotes}
+                        onchange={handleNotesChange}
+                        max-length="2000"
+                        class="slds-m-top_small"
+                    ></lightning-textarea>
+
+                    <div class="slds-m-top_small">
+                        <button class="slds-button slds-button_reset manual-toggle" onclick={toggleManualEntry}>
+                            <template if:false={showManualEntry}>Or enter a code manually</template>
+                            <template if:true={showManualEntry}>← Back to product list</template>
+                        </button>
+                    </div>
+                </div>
+                <footer class="slds-modal__footer">
+                    <lightning-button label="Cancel" onclick={closeAddModal}></lightning-button>
+                    <lightning-button
+                        label={createButtonLabel}
+                        variant="brand"
+                        onclick={handleCreateArtboard}
+                        disabled={isCreateDisabled}
+                        class="slds-m-left_x-small"
+                    ></lightning-button>
+                </footer>
+            </div>
+        </section>
+        <div class="slds-backdrop slds-backdrop_open"></div>
+    </template>
+
+    <!-- Comment History Modal -->
+    <template if:true={showCommentsModal}>
+        <section role="dialog" tabindex="-1" class="slds-modal slds-fade-in-open">
+            <div class="slds-modal__container">
+                <header class="slds-modal__header">
+                    <h2 class="slds-text-heading_medium">Comment History</h2>
+                    <button class="slds-button slds-button_icon slds-modal__close" onclick={closeCommentsModal}>
+                        <lightning-icon icon-name="utility:close" size="small"></lightning-icon>
+                    </button>
+                </header>
+                <div class="slds-modal__content slds-p-around_medium">
+                    <template if:true={commentHistory.length}>
+                        <template for:each={commentHistory} for:item="c">
+                            <div key={c.Id} class="slds-box slds-m-bottom_small">
+                                <div class="slds-grid slds-gutters">
+                                    <div class="slds-col">
+                                        <p class="slds-text-title_bold">Round {c.Round__c} &mdash; {c.Action__c}</p>
+                                        <p class="slds-text-body_small slds-text-color_weak">{c.Submitted_By_Name__c} &bull; {c.Submitted_At__c}</p>
+                                    </div>
+                                </div>
+                                <p class="slds-m-top_x-small">{c.Comment__c}</p>
+                            </div>
+                        </template>
+                    </template>
+                    <template if:false={commentHistory.length}>
+                        <p class="slds-text-color_weak">No comments yet.</p>
+                    </template>
+                </div>
+                <footer class="slds-modal__footer">
+                    <lightning-button label="Close" onclick={closeCommentsModal}></lightning-button>
+                </footer>
+            </div>
+        </section>
+        <div class="slds-backdrop slds-backdrop_open"></div>
+    </template>
+
+</template>
