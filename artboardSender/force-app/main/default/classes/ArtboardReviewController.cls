@@ -692,13 +692,11 @@ public without sharing class ArtboardReviewController {
     }
 
     /**
-     * True when a Special Program value is blocked. Each configured entry
-     * matches, ignoring case:
-     *   - the field's stored value or, for a picklist, its label; and
-     *   - either exactly, or as the leading word(s) of the value, so 'Quick'
-     *     matches 'Quick Turn', 'Quick-Turn' and 'QUICK_TURN' but not
-     *     'Quickship' or 'Not Quick'.
-     * Multi-select values are checked one by one.
+     * True when a Special Program value is blocked: the value contains a
+     * configured entry anywhere, ignoring case, so 'Quick' matches 'Quick',
+     * 'Quick Turn', 'QuickShip' and 'Super Quick'. Checked against the field's
+     * stored value and, for a picklist, its label. Multi-select values are
+     * checked one by one.
      */
     @TestVisible
     private static Boolean isBlockedProgram(Object programValue, Set<String> blockedPrograms) {
@@ -719,10 +717,8 @@ public without sharing class ArtboardReviewController {
     @TestVisible
     private static Boolean programMatches(String candidate, String blocked) {
         if (String.isBlank(candidate) || String.isBlank(blocked)) return false;
-        if (candidate == blocked) return true;
-        // Leading-word match: the entry followed by a separator (space, -, _, /, etc.).
-        return candidate.startsWith(blocked)
-            && !candidate.substring(blocked.length(), blocked.length() + 1).isAlphanumeric();
+        // Both sides are already trimmed and lower-cased.
+        return candidate.contains(blocked);
     }
 
     // Lower-cased picklist API value → lower-cased label for

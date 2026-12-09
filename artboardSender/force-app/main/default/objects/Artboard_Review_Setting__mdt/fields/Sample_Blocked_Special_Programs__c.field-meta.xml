@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
     <fullName>Sample_Blocked_Special_Programs__c</fullName>
-    <description>Product2.Special_Program_SAP__c values whose styles hide "Request a Spec Sample" on the review page. Separate values with commas or semicolons; matching ignores case and surrounding spaces. Blank means Quick.</description>
+    <description>Product2.Special_Program_SAP__c values whose styles hide "Request a Spec Sample" on the review page. A product is blocked when its value contains any entry (ignoring case), so Quick covers Quick Turn, QuickShip, etc. Separate entries with commas or semicolons. Blank means Quick.</description>
     <externalId>false</externalId>
     <fieldManageability>DeveloperControlled</fieldManageability>
-    <inlineHelpText>Comma- or semicolon-separated Special Program values, e.g. Quick; Rush. Blank defaults to Quick.</inlineHelpText>
+    <inlineHelpText>Comma- or semicolon-separated text. Any Special Program value containing an entry (ignoring case) hides spec samples, e.g. Quick. Blank defaults to Quick.</inlineHelpText>
     <label>Sample-Blocked Special Programs</label>
     <length>255</length>
     <required>false</required>

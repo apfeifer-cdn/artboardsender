@@ -676,7 +676,7 @@ private class ArtboardReviewControllerTest {
 
     @IsTest
     static void testGetReviewPageData_quickTurnValue_hidesSampleRequest() {
-        // The setting says 'Quick'; the product value is the longer 'Quick Turn'.
+        // The setting says 'Quick'; the product value only contains it.
         createProduct('C26-RVW01', 'Quick Turn');
         ArtboardReviewController.sampleBlockedProgramsOverride = 'Quick';
 
@@ -693,8 +693,10 @@ private class ArtboardReviewControllerTest {
         System.assert(ArtboardReviewController.programMatches('quick turn', 'quick'));
         System.assert(ArtboardReviewController.programMatches('quick-turn', 'quick'));
         System.assert(ArtboardReviewController.programMatches('quick_turn', 'quick'));
-        System.assert(!ArtboardReviewController.programMatches('quickship', 'quick'));
-        System.assert(!ArtboardReviewController.programMatches('not quick', 'quick'));
+        System.assert(ArtboardReviewController.programMatches('quickship', 'quick'));
+        System.assert(ArtboardReviewController.programMatches('super quick', 'quick'));
+        System.assert(!ArtboardReviewController.programMatches('standard', 'quick'));
+        System.assert(!ArtboardReviewController.programMatches('rush', 'quick'));
         System.assert(!ArtboardReviewController.programMatches('', 'quick'));
         System.assert(!ArtboardReviewController.isBlockedProgram(null, new Set<String>{ 'quick' }));
         System.assert(ArtboardReviewController.isBlockedProgram('Rush;Quick Turn', new Set<String>{ 'quick' }),
