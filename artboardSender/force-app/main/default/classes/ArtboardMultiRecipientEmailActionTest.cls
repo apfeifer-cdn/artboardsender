@@ -91,7 +91,7 @@ private class ArtboardMultiRecipientEmailActionTest {
         Artboard_Review_Session__c session = [
             SELECT Id, Submitted_By__c FROM Artboard_Review_Session__c WHERE Session_Token__c = :TOKEN LIMIT 1
         ];
-        String merged = ArtboardMultiRecipientEmailAction.merge(
+        String merged = ArtboardMultiRecipientEmailAction.mergeTemplate(
             'a{{{Artboard_Review_Session__c.No_Such_Field__c}}}b{{{Opportunity.Name}}}c', session, true);
         System.assertEquals('abc', merged);
     }

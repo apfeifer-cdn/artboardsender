@@ -136,8 +136,8 @@ public without sharing class ArtboardMultiRecipientEmailAction {
             }
 
             String htmlSource = String.isNotBlank(template.HtmlValue) ? template.HtmlValue : template.Body;
-            String htmlBody   = merge(htmlSource, record, true);
-            String subject    = merge(template.Subject, record, false);
+            String htmlBody   = mergeTemplate(htmlSource, record, true);
+            String subject    = mergeTemplate(template.Subject, record, false);
 
             Messaging.SingleEmailMessage msg = new Messaging.SingleEmailMessage();
             msg.setToAddresses(recipientsBySendable[i]);
@@ -225,7 +225,7 @@ public without sharing class ArtboardMultiRecipientEmailAction {
      * as-is); false for the subject, which is plain text.
      */
     @TestVisible
-    private static String merge(String source, SObject record, Boolean escapeHtml) {
+    private static String mergeTemplate(String source, SObject record, Boolean escapeHtml) {
         if (String.isBlank(source)) return source;
         Schema.DescribeSObjectResult objDescribe = record.getSObjectType().getDescribe();
         String objectName = objDescribe.getName();
@@ -233,10 +233,10 @@ public without sharing class ArtboardMultiRecipientEmailAction {
 
         Matcher m = MERGE_FIELD_PATTERN.matcher(source);
         String output = '';
-        Integer last = 0;
+        Integer consumedTo = 0;
         while (m.find()) {
-            output += source.substring(last, m.start());
-            last = m.end();
+            output += source.substring(consumedTo, m.start());
+            consumedTo = m.end();
 
             Schema.SObjectField field = m.group(1).equalsIgnoreCase(objectName)
                 ? fieldMap.get(m.group(2).toLowerCase())
@@ -257,7 +257,7 @@ public without sharing class ArtboardMultiRecipientEmailAction {
             }
             output += text;
         }
-        return output + source.substring(last);
+        return output + source.substring(consumedTo);
     }
 
     private static String formatValue(Object value) {
