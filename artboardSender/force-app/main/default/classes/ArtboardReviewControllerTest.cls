@@ -675,6 +675,33 @@ private class ArtboardReviewControllerTest {
     }
 
     @IsTest
+    static void testGetReviewPageData_quickTurnValue_hidesSampleRequest() {
+        // The setting says 'Quick'; the product value is the longer 'Quick Turn'.
+        createProduct('C26-RVW01', 'Quick Turn');
+        ArtboardReviewController.sampleBlockedProgramsOverride = 'Quick';
+
+        Test.startTest();
+        ArtboardReviewController.ReviewPageData data = ArtboardReviewController.getReviewPageData(TOKEN);
+        Test.stopTest();
+
+        System.assertEquals(false, data.artboards[0].sampleRequestAllowed);
+    }
+
+    @IsTest
+    static void testProgramMatches() {
+        System.assert(ArtboardReviewController.programMatches('quick', 'quick'));
+        System.assert(ArtboardReviewController.programMatches('quick turn', 'quick'));
+        System.assert(ArtboardReviewController.programMatches('quick-turn', 'quick'));
+        System.assert(ArtboardReviewController.programMatches('quick_turn', 'quick'));
+        System.assert(!ArtboardReviewController.programMatches('quickship', 'quick'));
+        System.assert(!ArtboardReviewController.programMatches('not quick', 'quick'));
+        System.assert(!ArtboardReviewController.programMatches('', 'quick'));
+        System.assert(!ArtboardReviewController.isBlockedProgram(null, new Set<String>{ 'quick' }));
+        System.assert(ArtboardReviewController.isBlockedProgram('Rush;Quick Turn', new Set<String>{ 'quick' }),
+            'Multi-select: any matching value blocks');
+    }
+
+    @IsTest
     static void testGetSampleBlockedPrograms_parsesSetting() {
         ArtboardReviewController.sampleBlockedProgramsOverride = ' Quick ,Rush;\nCLEARANCE ';
         Set<String> programs = ArtboardReviewController.getSampleBlockedPrograms();

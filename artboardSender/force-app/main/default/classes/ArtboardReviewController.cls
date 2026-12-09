@@ -603,8 +603,9 @@ public without sharing class ArtboardReviewController {
     }
 
     /**
-     * Special Program values (case-insensitive) whose styles can't request a
-     * spec sample, from Artboard_Review_Setting__mdt.Default.
+     * Special Program entries (case-insensitive) whose styles can't request a
+     * spec sample, from Artboard_Review_Setting__mdt.Default. See
+     * isBlockedProgram for how an entry matches a product's value.
      * Sample_Blocked_Special_Programs__c: values separated by commas,
      * semicolons or new lines. Falls back to 'Quick' when the setting is blank.
      */
@@ -690,12 +691,55 @@ public without sharing class ArtboardReviewController {
         return blockedCodes;
     }
 
+    /**
+     * True when a Special Program value is blocked. Each configured entry
+     * matches, ignoring case:
+     *   - the field's stored value or, for a picklist, its label; and
+     *   - either exactly, or as the leading word(s) of the value, so 'Quick'
+     *     matches 'Quick Turn', 'Quick-Turn' and 'QUICK_TURN' but not
+     *     'Quickship' or 'Not Quick'.
+     * Multi-select values are checked one by one.
+     */
+    @TestVisible
     private static Boolean isBlockedProgram(Object programValue, Set<String> blockedPrograms) {
-        if (programValue == null) return false;
+        if (programValue == null || blockedPrograms == null || blockedPrograms.isEmpty()) return false;
         for (String value : splitProgramValues(String.valueOf(programValue))) {
-            if (blockedPrograms.contains(value)) return true;
+            Set<String> candidates = new Set<String>{ value };
+            String label = getProgramLabelsByValue().get(value);
+            if (label != null) candidates.add(label);
+            for (String candidate : candidates) {
+                for (String blocked : blockedPrograms) {
+                    if (programMatches(candidate, blocked)) return true;
+                }
+            }
         }
         return false;
+    }
+
+    @TestVisible
+    private static Boolean programMatches(String candidate, String blocked) {
+        if (String.isBlank(candidate) || String.isBlank(blocked)) return false;
+        if (candidate == blocked) return true;
+        // Leading-word match: the entry followed by a separator (space, -, _, /, etc.).
+        return candidate.startsWith(blocked)
+            && !candidate.substring(blocked.length(), blocked.length() + 1).isAlphanumeric();
+    }
+
+    // Lower-cased picklist API value → lower-cased label for
+    // Product2.Special_Program_SAP__c. Empty when the field isn't a picklist.
+    private static Map<String, String> programLabelsByValue;
+    private static Map<String, String> getProgramLabelsByValue() {
+        if (programLabelsByValue == null) {
+            programLabelsByValue = new Map<String, String>();
+            for (Schema.PicklistEntry entry :
+                    Product2.Special_Program_SAP__c.getDescribe().getPicklistValues()) {
+                if (String.isNotBlank(entry.getValue()) && String.isNotBlank(entry.getLabel())) {
+                    programLabelsByValue.put(entry.getValue().trim().toLowerCase(),
+                                             entry.getLabel().trim().toLowerCase());
+                }
+            }
+        }
+        return programLabelsByValue;
     }
 
     private static Boolean isSampleBlocked(String artboardName, Set<String> blockedCodes) {
