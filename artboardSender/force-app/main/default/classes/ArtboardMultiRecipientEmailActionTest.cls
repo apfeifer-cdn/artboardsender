@@ -67,6 +67,36 @@ private class ArtboardMultiRecipientEmailActionTest {
     }
 
     @IsTest
+    static void testSend_mergesFieldsAndEscapesTypedText() {
+        ArtboardMultiRecipientEmailAction.skipSendForTest = true;
+        Artboard_Review_Session__c session = [
+            SELECT Id FROM Artboard_Review_Session__c WHERE Session_Token__c = :TOKEN LIMIT 1
+        ];
+        update new Artboard_Review_Session__c(Id = session.Id, Submitted_By__c = 'Jane <b>D</b>');
+
+        Test.startTest();
+        ArtboardMultiRecipientEmailAction.send(new List<ArtboardMultiRecipientEmailAction.Request>{
+            buildRequest('owner@example.com', null)
+        });
+        Test.stopTest();
+
+        String html = ArtboardMultiRecipientEmailAction.lastBuiltMessages[0].getHtmlBody();
+        System.assert(!html.contains('{{{'), 'Every merge field is filled in: ' + html);
+        System.assert(html.contains('Jane &lt;b&gt;D&lt;/b&gt;'), 'Typed text is HTML-escaped: ' + html);
+        System.assert(!ArtboardMultiRecipientEmailAction.lastBuiltMessages[0].getSubject().contains('{{{'));
+    }
+
+    @IsTest
+    static void testMerge_unknownFieldAndOtherObjectRenderBlank() {
+        Artboard_Review_Session__c session = [
+            SELECT Id, Submitted_By__c FROM Artboard_Review_Session__c WHERE Session_Token__c = :TOKEN LIMIT 1
+        ];
+        String merged = ArtboardMultiRecipientEmailAction.merge(
+            'a{{{Artboard_Review_Session__c.No_Such_Field__c}}}b{{{Opportunity.Name}}}c', session, true);
+        System.assertEquals('abc', merged);
+    }
+
+    @IsTest
     static void testSend_noValidRecipients_buildsNothing() {
         ArtboardMultiRecipientEmailAction.skipSendForTest = true;
 

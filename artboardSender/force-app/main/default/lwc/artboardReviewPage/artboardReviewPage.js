@@ -10,6 +10,9 @@ import submitSpecSampleRequest from '@salesforce/apex/ArtboardReviewController.s
 import getVersionHistory  from '@salesforce/apex/ArtboardReviewController.getVersionHistory';
 import getArtboardFileForZip from '@salesforce/apex/ArtboardReviewController.getArtboardFileForZip';
 
+// Site page shown after a successful submission, relative to the site base path.
+const REVIEW_SUBMITTED_PATH = '/review-submitted';
+
 // Mirrors ArtboardReviewController.EMAIL_PATTERN; Apex re-validates.
 const EMAIL_PATTERN = /^[A-Za-z0-9._%+\-']+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$/;
 const EMAIL_MAX_LENGTH = 80;
@@ -705,10 +708,10 @@ export default class ArtboardReviewPage extends NavigationMixin(LightningElement
         try {
             const result = await submitReview({ token, decisionsJson: JSON.stringify(decisions) });
             if (result === 'success') {
+                // The thank-you state shows only while the next page loads,
+                // or if navigation fails (its button retries).
                 this.pageState = 'submitted';
-                // Route the reviewer to the site home page after a moment on
-                // the thank-you screen; the button offers an immediate exit.
-                this._homeRedirectTimer = setTimeout(() => this._goHome(), 6000);
+                this._goToReviewSubmitted();
             } else {
                 this.validationMessage = result;
             }
@@ -722,28 +725,24 @@ export default class ArtboardReviewPage extends NavigationMixin(LightningElement
 
     // ─── Private ──────────────────────────────────────────────────────────────
 
-    handleGoHome() {
-        this._goHome();
+    handleGoToReviewSubmitted() {
+        this._goToReviewSubmitted();
     }
 
-    disconnectedCallback() {
-        if (this._homeRedirectTimer) clearTimeout(this._homeRedirectTimer);
-    }
-
-    _goHome() {
-        // The platform navigation service is the supported way to reach an
-        // Experience site's Home page and works under LWS/Locker, where a
-        // direct window.location write from a component can be blocked.
+    _goToReviewSubmitted() {
+        // basePath is the Experience site's URL base (e.g. '/shop', or
+        // '/shop/s' on an Aura site); empty outside a site context. The
+        // navigation service is used first because it works under LWS/Locker,
+        // where a direct window.location write from a component can be blocked.
+        const url = `${basePath || ''}${REVIEW_SUBMITTED_PATH}`;
         try {
             this[NavigationMixin.Navigate]({
-                type: 'comm__namedPage',
-                attributes: { name: 'Home' }
+                type: 'standard__webPage',
+                attributes: { url }
             });
         } catch (error) {
             console.error('artboardReviewPage navigation error:', error);
-            // basePath is the Experience site's URL base (e.g. '/shop');
-            // empty when the component runs outside a site context.
-            window.location.assign(`${basePath || ''}/`);
+            window.location.assign(url);
         }
     }
 

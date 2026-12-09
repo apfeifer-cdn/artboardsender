@@ -2,10 +2,22 @@
  * ArtboardMultiRecipientEmailAction
  *
  * Invocable action used by the Artboard Request Notification and Artboard
- * Review Summary Email flows. It renders a stored email template against a
+ * Review Summary Email flows. It fills in a stored email template for a
  * record and sends ONE email whose To line holds the Opportunity owner and,
  * when supplied, the customer who submitted from the guest review page. Both
  * recipients see the same message, so nothing is sent twice.
+ *
+ * Merge fields: the action fills in the template itself instead of calling
+ * Messaging.renderStoredEmailTemplate. The flows run as the Experience Cloud
+ * guest user, and the platform renderer fails for that user with
+ * EMAIL_TEMPLATE_MERGEFIELD_ERROR ("We don't recognize the field prefix
+ * Artboard_Review_Session__c") even though the record is shared to the guest.
+ * Supported syntax is {{{Object__c.Field__c}}}, where Object__c is the
+ * related record's object; the record is read in system mode. Values are
+ * HTML-escaped unless the field is rich text (those are built escaped by
+ * ArtboardReviewController), so a reviewer's typed name can't inject markup.
+ * A merge field naming another object, or a field that doesn't exist,
+ * renders blank and is logged.
  *
  * Recipient handling:
  *   - Addresses are trimmed and de-duplicated case-insensitively, so an owner
@@ -22,15 +34,14 @@
  * runs. Both flows route faults to Handle_Fault, so an email problem never
  * rolls back the guest's submission.
  *
- * Sharing: without sharing because the flows run after a guest user's
- * insert/update, and the guest can't see OrgWideEmailAddress or the related
- * record under sharing. Inputs come only from the record-triggered flows
- * ($Record and lookups), never from the client, and the action is not
+ * Sharing: without sharing, and record reads in SYSTEM_MODE, because the
+ * flows run as the guest user. Inputs come only from the record-triggered
+ * flows ($Record and lookups), never from the client, and the action is not
  * @AuraEnabled.
  *
- * Complexity: one template render per request (O(n) renders, each using
- * SOQL internally) plus one SOQL query for org-wide addresses and one
- * Messaging.sendEmail call for the whole batch.
+ * Complexity: for n requests, one SOQL query for templates, one per distinct
+ * related object type (not per record), one for org-wide addresses, and one
+ * Messaging.sendEmail call. Merging is O(template length) per email.
  */
 public without sharing class ArtboardMultiRecipientEmailAction {
 
@@ -42,6 +53,11 @@ public without sharing class ArtboardMultiRecipientEmailAction {
         '^[A-Za-z0-9._%+\\-\']+@[A-Za-z0-9](?:[A-Za-z0-9\\-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9\\-]*[A-Za-z0-9])?)+$'
     );
 
+    // {{{Object.Field}}}; group 1 = object API name, group 2 = field API name.
+    private static final Pattern MERGE_FIELD_PATTERN = Pattern.compile(
+        '\\{\\{\\{\\s*([A-Za-z0-9_]+)\\.([A-Za-z0-9_]+)\\s*\\}\\}\\}'
+    );
+
     // Lets tests run the send path in orgs where deliverability is off.
     @TestVisible private static Boolean skipSendForTest = false;
     @TestVisible private static List<Messaging.SingleEmailMessage> lastBuiltMessages;
@@ -50,7 +66,7 @@ public without sharing class ArtboardMultiRecipientEmailAction {
         @InvocableVariable(label='Email Template Id' required=true)
         public Id templateId;
 
-        @InvocableVariable(label='Related Record Id' description='Record the template merge fields read (WhatId).' required=true)
+        @InvocableVariable(label='Related Record Id' description='Record the template merge fields read.' required=true)
         public Id relatedRecordId;
 
         @InvocableVariable(label='To Address' description='Primary recipient, normally the Opportunity owner.')
@@ -65,18 +81,39 @@ public without sharing class ArtboardMultiRecipientEmailAction {
 
     @InvocableMethod(
         label='Send Artboard Email to Owner and Reviewer'
-        description='Renders a stored template and sends one email to the To Address and the optional Additional To Address.'
+        description='Fills in a stored template for a record and sends one email to the To Address and the optional Additional To Address.'
         category='Artboard Review'
     )
     public static void send(List<Request> requests) {
         if (requests == null || requests.isEmpty()) return;
 
+        // Requests that can produce an email, with their recipients.
+        List<Request> sendable = new List<Request>();
+        List<List<String>> recipientsBySendable = new List<List<String>>(); // parallel to sendable
+        Set<Id> templateIds = new Set<Id>();
         Set<String> senderAddresses = new Set<String>();
         for (Request r : requests) {
-            if (r != null && String.isNotBlank(r.senderAddress)) {
+            if (r == null || r.templateId == null || r.relatedRecordId == null) continue;
+            List<String> recipients = buildRecipients(r.toAddress, r.additionalToAddress);
+            if (recipients.isEmpty()) continue;
+            sendable.add(r);
+            recipientsBySendable.add(recipients);
+            templateIds.add(r.templateId);
+            if (String.isNotBlank(r.senderAddress)) {
                 senderAddresses.add(r.senderAddress.trim().toLowerCase());
             }
         }
+        lastBuiltMessages = new List<Messaging.SingleEmailMessage>();
+        if (sendable.isEmpty()) return;
+
+        Map<Id, EmailTemplate> templates = new Map<Id, EmailTemplate>([
+            SELECT Id, DeveloperName, Subject, HtmlValue, Body
+            FROM   EmailTemplate
+            WHERE  Id IN :templateIds
+        ]);
+
+        Map<Id, SObject> recordsById = loadMergeRecords(sendable, templates);
+
         Map<String, Id> orgWideIdByAddress = new Map<String, Id>();
         if (!senderAddresses.isEmpty()) {
             for (OrgWideEmailAddress owea : [
@@ -87,25 +124,28 @@ public without sharing class ArtboardMultiRecipientEmailAction {
         }
 
         List<Messaging.SingleEmailMessage> messages = new List<Messaging.SingleEmailMessage>();
-        for (Request r : requests) {
-            if (r == null || r.templateId == null || r.relatedRecordId == null) continue;
-
-            List<String> recipients = buildRecipients(r.toAddress, r.additionalToAddress);
-            if (recipients.isEmpty()) continue;
-
-            Messaging.SingleEmailMessage rendered;
-            try {
-                rendered = Messaging.renderStoredEmailTemplate(r.templateId, null, r.relatedRecordId);
-            } catch (Exception e) {
-                throw new ArtboardEmailException(
-                    'Could not render template ' + r.templateId + ' for ' + r.relatedRecordId + ': ' + e.getMessage());
+        for (Integer i = 0; i < sendable.size(); i++) {
+            Request r = sendable[i];
+            EmailTemplate template = templates.get(r.templateId);
+            if (template == null) {
+                throw new ArtboardEmailException('Email template ' + r.templateId + ' not found.');
+            }
+            SObject record = recordsById.get(r.relatedRecordId);
+            if (record == null) {
+                throw new ArtboardEmailException('Related record ' + r.relatedRecordId + ' not found.');
             }
 
+            String htmlSource = String.isNotBlank(template.HtmlValue) ? template.HtmlValue : template.Body;
+            String htmlBody   = merge(htmlSource, record, true);
+            String subject    = merge(template.Subject, record, false);
+
             Messaging.SingleEmailMessage msg = new Messaging.SingleEmailMessage();
-            msg.setToAddresses(recipients);
-            msg.setSubject(rendered.getSubject());
-            if (String.isNotBlank(rendered.getHtmlBody())) msg.setHtmlBody(rendered.getHtmlBody());
-            if (String.isNotBlank(rendered.getPlainTextBody())) msg.setPlainTextBody(rendered.getPlainTextBody());
+            msg.setToAddresses(recipientsBySendable[i]);
+            msg.setSubject(String.isBlank(subject) ? template.DeveloperName : subject);
+            if (String.isNotBlank(htmlBody)) {
+                msg.setHtmlBody(htmlBody);
+                msg.setPlainTextBody(htmlBody.stripHtmlTags());
+            }
             msg.setSaveAsActivity(false);
             msg.setUseSignature(false);
 
@@ -130,6 +170,102 @@ public without sharing class ArtboardMultiRecipientEmailAction {
         if (!errors.isEmpty()) {
             throw new ArtboardEmailException('Artboard email failed: ' + String.join(errors, '; '));
         }
+    }
+
+    /**
+     * Reads every related record with the fields its template merges, in
+     * SYSTEM_MODE: one query per object type. Field names come from the
+     * template and are checked against the object's describe before they are
+     * put in the query, so a template can't inject SOQL.
+     */
+    private static Map<Id, SObject> loadMergeRecords(List<Request> requests, Map<Id, EmailTemplate> templates) {
+        Map<String, Set<Id>> idsByObject = new Map<String, Set<Id>>();
+        Map<String, Set<String>> fieldsByObject = new Map<String, Set<String>>();
+
+        for (Request r : requests) {
+            Schema.DescribeSObjectResult objDescribe = r.relatedRecordId.getSObjectType().getDescribe();
+            String objectName = objDescribe.getName();
+            if (!idsByObject.containsKey(objectName)) {
+                idsByObject.put(objectName, new Set<Id>());
+                fieldsByObject.put(objectName, new Set<String>{ 'Id' });
+            }
+            idsByObject.get(objectName).add(r.relatedRecordId);
+
+            EmailTemplate template = templates.get(r.templateId);
+            if (template == null) continue;
+            Map<String, Schema.SObjectField> fieldMap = objDescribe.fields.getMap();
+            String source = (template.Subject == null ? '' : template.Subject) + ' '
+                + (String.isNotBlank(template.HtmlValue) ? template.HtmlValue
+                   : (template.Body == null ? '' : template.Body));
+            Matcher m = MERGE_FIELD_PATTERN.matcher(source);
+            while (m.find()) {
+                if (!m.group(1).equalsIgnoreCase(objectName)) continue;
+                Schema.SObjectField field = fieldMap.get(m.group(2).toLowerCase());
+                if (field != null) fieldsByObject.get(objectName).add(field.getDescribe().getName());
+            }
+        }
+
+        Map<Id, SObject> result = new Map<Id, SObject>();
+        for (String objectName : idsByObject.keySet()) {
+            Set<Id> ids = idsByObject.get(objectName);
+            String soql = 'SELECT ' + String.join(new List<String>(fieldsByObject.get(objectName)), ', ')
+                + ' FROM ' + objectName + ' WHERE Id IN :ids';
+            for (SObject rec : Database.queryWithBinds(
+                soql, new Map<String, Object>{ 'ids' => ids }, AccessLevel.SYSTEM_MODE
+            )) {
+                result.put(rec.Id, rec);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Replaces {{{Object.Field}}} merge fields with the record's values.
+     * escapeHtml: true for the HTML body (plain fields escaped, rich text
+     * as-is); false for the subject, which is plain text.
+     */
+    @TestVisible
+    private static String merge(String source, SObject record, Boolean escapeHtml) {
+        if (String.isBlank(source)) return source;
+        Schema.DescribeSObjectResult objDescribe = record.getSObjectType().getDescribe();
+        String objectName = objDescribe.getName();
+        Map<String, Schema.SObjectField> fieldMap = objDescribe.fields.getMap();
+
+        Matcher m = MERGE_FIELD_PATTERN.matcher(source);
+        String output = '';
+        Integer last = 0;
+        while (m.find()) {
+            output += source.substring(last, m.start());
+            last = m.end();
+
+            Schema.SObjectField field = m.group(1).equalsIgnoreCase(objectName)
+                ? fieldMap.get(m.group(2).toLowerCase())
+                : null;
+            if (field == null) {
+                System.debug(LoggingLevel.WARN, 'ArtboardMultiRecipientEmailAction: unsupported merge field '
+                    + m.group(0) + ' for ' + objectName + '; rendered blank.');
+                continue;
+            }
+            Schema.DescribeFieldResult fd = field.getDescribe();
+            Object value = record.get(fd.getName());
+            String text = formatValue(value);
+            Boolean isRichText = fd.getType() == Schema.DisplayType.TEXTAREA && fd.isHtmlFormatted();
+            if (escapeHtml && !isRichText) {
+                text = text.escapeHtml4().replace('\n', '<br/>');
+            } else if (!escapeHtml && isRichText) {
+                text = text.stripHtmlTags();
+            }
+            output += text;
+        }
+        return output + source.substring(last);
+    }
+
+    private static String formatValue(Object value) {
+        if (value == null) return '';
+        if (value instanceof Decimal) return ((Decimal) value).stripTrailingZeros().toPlainString();
+        if (value instanceof Datetime) return ((Datetime) value).format();
+        if (value instanceof Date) return ((Date) value).format();
+        return String.valueOf(value);
     }
 
     /**
