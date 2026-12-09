@@ -14,6 +14,7 @@
         <name>ApexClass</name>
     </types>
     <types>
+        <members>Artboard_Request__c.Artboard_Name__c</members>
         <members>Artboard_Request__c.Requester_Email__c</members>
         <members>Artboard_Review_Session__c.Submitted_By_Email__c</members>
         <members>Artboard_Review_Setting__mdt.Sample_Blocked_Special_Programs__c</members>
