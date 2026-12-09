@@ -5,7 +5,7 @@
         <label>Send Review Summary Email</label>
         <locationX>200</locationX>
         <locationY>500</locationY>
-        <actionName>ArtboardTemplateEmailAction</actionName>
+        <actionName>ArtboardMultiRecipientEmailAction</actionName>
         <actionType>apex</actionType>
         <faultConnector>
             <targetReference>Handle_Fault</targetReference>
@@ -30,12 +30,18 @@
             </value>
         </inputParameters>
         <inputParameters>
+            <name>additionalToAddress</name>
+            <value>
+                <elementReference>$Record.Submitted_By_Email__c</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
             <name>senderAddress</name>
             <value>
                 <elementReference>Get_Store_Defaults.Sender_Email__c</elementReference>
             </value>
         </inputParameters>
-        <nameSegment>ArtboardTemplateEmailAction</nameSegment>
+        <nameSegment>ArtboardMultiRecipientEmailAction</nameSegment>
     </actionCalls>
     <apiVersion>59.0</apiVersion>
     <assignments>
@@ -51,7 +57,7 @@
             </value>
         </assignmentItems>
     </assignments>
-    <description>Emails the review summary (approved / changes requested counts and the changes-requested details) to the Opportunity owner on every review submission. Fires when Last_Submitted_At__c changes; ArtboardTokenService.recordSubmission stamps the timestamp, counts, submitter, details, and network id in one update, so the flow fires once per submission with every merge field populated — and never when a session is merely superseded (Status Complete). The sender is the org-wide address from the B2B_Store_Defaults__mdt record whose Network_Id__c matches the session; matching is on the first 15 characters because Network.getNetworkId() can stamp the 15-character form while the CMDT holds 18. Faults are swallowed (Handle_Fault) so an email problem never rolls back the customer's review submission.</description>
+    <description>Emails the review summary (approved / changes requested counts and the changes-requested details) to the Opportunity owner on every review submission, with the reviewer (Submitted_By_Email__c) on the same email. Fires when Last_Submitted_At__c changes; ArtboardTokenService.recordSubmission stamps the timestamp, counts, submitter, details, and network id in one update, so the flow fires once per submission with every merge field populated — and never when a session is merely superseded (Status Complete). The sender is the org-wide address from the B2B_Store_Defaults__mdt record whose Network_Id__c matches the session; matching is on the first 15 characters because Network.getNetworkId() can stamp the 15-character form while the CMDT holds 18. Faults are swallowed (Handle_Fault) so an email problem never rolls back the customer's review submission.</description>
     <environments>Default</environments>
     <formulas>
         <name>fNetworkIdPrefix</name>

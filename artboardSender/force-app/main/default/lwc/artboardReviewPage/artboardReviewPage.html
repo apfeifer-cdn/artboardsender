@@ -37,8 +37,8 @@
                         Your review has been submitted successfully.
                         Your representative will be in touch if any revisions are needed.
                     </p>
-                    <p class="state-redirect-note">Taking you to the homepage in a few seconds&hellip;</p>
-                    <button class="state-home-btn" onclick={handleGoHome}>Continue to Homepage</button>
+                    <p class="state-redirect-note">Taking you to the next page&hellip;</p>
+                    <button class="state-home-btn" onclick={handleGoToReviewSubmitted}>Continue</button>
                 </div>
             </div>
         </template>
@@ -105,6 +105,18 @@
                     onchange={handleReviewerNameChange}
                     maxlength="100"
                 />
+                <label class="field-label reviewer-email-label" for="reviewerEmail">Your Email <span class="required">*</span></label>
+                <input
+                    type="email"
+                    id="reviewerEmail"
+                    class="text-input"
+                    placeholder="you@example.com"
+                    value={reviewerEmail}
+                    onchange={handleReviewerEmailChange}
+                    maxlength="80"
+                    autocomplete="email"
+                />
+                <p class="field-hint">We'll email you a copy of your review and any requests you send.</p>
             </div>
 
             <!-- Artboard cards -->
@@ -235,14 +247,17 @@
                                     </button>
                                 </div>
                                 <div class="secondary-buttons">
-                                    <button
-                                        class="secondary-btn"
-                                        data-artboard-id={ab.artboardId}
-                                        data-artboard-name={ab.artboardName}
-                                        onclick={handleSpecSample}
-                                    >
-                                        Request a Spec Sample
-                                    </button>
+                                    <!-- Hidden for styles in a sample-blocked Special Program (e.g. Quick) -->
+                                    <template if:true={ab.sampleRequestAllowed}>
+                                        <button
+                                            class="secondary-btn"
+                                            data-artboard-id={ab.artboardId}
+                                            data-artboard-name={ab.artboardName}
+                                            onclick={handleSpecSample}
+                                        >
+                                            Request a Spec Sample
+                                        </button>
+                                    </template>
                                     <button
                                         class="secondary-btn"
                                         data-artboard-id={ab.artboardId}
@@ -359,6 +374,17 @@
                             value={quoteQuantity}
                             onchange={handleQuoteQuantityChange}
                         />
+                        <label class="field-label modal-email-label">Your Email</label>
+                        <input
+                            type="email"
+                            class="text-input"
+                            placeholder="you@example.com"
+                            value={reviewerEmail}
+                            onchange={handleReviewerEmailChange}
+                            maxlength="80"
+                            autocomplete="email"
+                        />
+                        <p class="field-hint">We'll send you a copy of this request.</p>
 <template if:true={quoteValidationMessage}>
                             <p class="quote-validation">{quoteValidationMessage}</p>
                         </template>
@@ -392,6 +418,17 @@
                             We'll let your representative know you'd like a spec sample of <strong>{specSampleArtboardLabel}</strong>.
                             They'll be in touch to arrange the details.
                         </p>
+                        <label class="field-label modal-email-label">Your Email</label>
+                        <input
+                            type="email"
+                            class="text-input"
+                            placeholder="you@example.com"
+                            value={reviewerEmail}
+                            onchange={handleReviewerEmailChange}
+                            maxlength="80"
+                            autocomplete="email"
+                        />
+                        <p class="field-hint">We'll send you a copy of this request.</p>
                         <template if:true={specSampleValidationMessage}>
                             <p class="quote-validation">{specSampleValidationMessage}</p>
                         </template>

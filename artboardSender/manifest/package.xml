@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Production release: artboard review changes (branch claude/funny-faraday-ohcfud).
+  Deliberately EXCLUDES CustomMetadata Artboard_Review_Setting.Default: the repo copy
+  holds the sandbox Review_Page_Base_URL__c and would repoint production review links.
+  Set Sample_Blocked_Special_Programs__c on the production record by hand (blank = Quick).
+-->
+<Package xmlns="http://soap.sforce.com/2006/04/metadata">
+    <types>
+        <members>ArtboardMultiRecipientEmailAction</members>
+        <members>ArtboardMultiRecipientEmailActionTest</members>
+        <members>ArtboardReviewController</members>
+        <members>ArtboardReviewControllerTest</members>
+        <name>ApexClass</name>
+    </types>
+    <types>
+        <members>Artboard_Request__c.Artboard_Name__c</members>
+        <members>Artboard_Request__c.Requester_Email__c</members>
+        <members>Artboard_Review_Session__c.Submitted_By_Email__c</members>
+        <members>Artboard_Review_Setting__mdt.Sample_Blocked_Special_Programs__c</members>
+        <name>CustomField</name>
+    </types>
+    <types>
+        <members>Artboard_Request_Notification</members>
+        <members>Artboard_Review_Summary_Email</members>
+        <name>Flow</name>
+    </types>
+    <types>
+        <members>artboardManagerPanel</members>
+        <members>artboardReviewPage</members>
+        <name>LightningComponentBundle</name>
+    </types>
+    <types>
+        <members>Artboard_Review_Guest</members>
+        <members>Artboard_Review_User</members>
+        <name>PermissionSet</name>
+    </types>
+    <version>68.0</version>
+</Package>

@@ -69,11 +69,60 @@
 
             <!-- Artboard cards -->
             <template if:false={isEmpty}>
+
+                <!-- Bulk actions -->
+                <div class="slds-grid slds-wrap slds-grid_vertical-align-center slds-m-bottom_small bulk-bar">
+                    <div class="slds-col slds-grow">
+                        <lightning-input
+                            type="checkbox"
+                            label="Select all"
+                            checked={allSelectableSelected}
+                            disabled={isSelectAllDisabled}
+                            onchange={handleSelectAllArtboards}
+                        ></lightning-input>
+                    </div>
+                    <div class="slds-col slds-grow-none bulk-bar-actions">
+                        <template if:true={draftsWithoutArtCount}>
+                            <lightning-button
+                                variant="base"
+                                label={selectDraftsWithoutArtLabel}
+                                onclick={handleSelectDraftsWithoutArt}
+                            ></lightning-button>
+                        </template>
+                        <lightning-button
+                            label="Check for Art Files"
+                            icon-name="utility:refresh"
+                            onclick={handleRecheckFiles}
+                            class="slds-m-left_x-small"
+                        ></lightning-button>
+                        <lightning-button
+                            label={cancelSelectedLabel}
+                            icon-name="utility:close"
+                            variant="destructive-text"
+                            disabled={isCancelSelectedDisabled}
+                            onclick={handleCancelSelected}
+                            class="slds-m-left_x-small"
+                        ></lightning-button>
+                    </div>
+                </div>
+
                 <template for:each={artboards} for:item="ab">
                     <div key={ab.id} class="slds-box slds-m-bottom_small artboard-card">
 
                         <!-- Card header -->
                         <div class="slds-grid slds-gutters slds-grid_vertical-align-center slds-m-bottom_x-small">
+                            <div class="slds-col slds-grow-none">
+                                <template if:true={ab.isSelectable}>
+                                    <lightning-input
+                                        type="checkbox"
+                                        label="Select"
+                                        variant="label-hidden"
+                                        checked={ab.selected}
+                                        data-id={ab.id}
+                                        onchange={handleSelectArtboard}
+                                    ></lightning-input>
+                                </template>
+                            </div>
                             <div class="slds-col">
                                 <p class="slds-text-heading_small">
                                     {ab.name}
@@ -223,6 +272,12 @@
                         <template if:false={isLoadingProducts}>
                             <template if:true={productOptions.length}>
                                 <p class="slds-text-title_bold slds-m-bottom_x-small">Select products from this Opportunity:</p>
+                                <template if:true={hasReplaceableProducts}>
+                                    <p class="slds-text-body_small slds-text-color_weak slds-m-bottom_x-small">
+                                        Products marked "Replaces draft" already have a draft with no art file.
+                                        Selecting one cancels that draft and creates a new one.
+                                    </p>
+                                </template>
 
                                 <template if:true={hasAvailableProducts}>
                                     <label class="slds-checkbox slds-m-bottom_small">
@@ -251,6 +306,9 @@
                                                     </template>
                                                     <template if:true={p.alreadyAdded}>
                                                         <span class="product-added-badge">Already added</span>
+                                                    </template>
+                                                    <template if:true={p.replacesDrafts}>
+                                                        <span class="product-replace-badge">Replaces draft</span>
                                                     </template>
                                                 </span>
                                             </label>

@@ -18,4 +18,8 @@
         <field>Follow_Up_Days__c</field>
         <value xsi:type="xsd:double">8</value>
     </values>
+    <values>
+        <field>Sample_Blocked_Special_Programs__c</field>
+        <value xsi:type="xsd:string">Quick</value>
+    </values>
 </CustomMetadata>

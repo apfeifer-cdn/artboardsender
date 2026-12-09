@@ -94,6 +94,7 @@ private class ArtboardReviewControllerTest {
         d.action       = 'Approved';
         d.comment      = 'Looks great';
         d.reviewerName = 'Jane D';
+        d.reviewerEmail = 'jane@example.com';
         decisions.add(d);
 
         Test.startTest();
@@ -113,6 +114,7 @@ private class ArtboardReviewControllerTest {
         d.action       = 'Changes Requested';
         d.comment      = 'Please revise colours';
         d.reviewerName = 'Jane D';
+        d.reviewerEmail = 'jane@example.com';
 
         Test.startTest();
         String result = ArtboardReviewController.submitReview(TOKEN, JSON.serialize(new List<ArtboardReviewController.ArtboardDecision>{ d }));
@@ -142,6 +144,7 @@ private class ArtboardReviewControllerTest {
         d.action       = 'Changes Requested';
         d.comment      = 'Make logo <bigger> & bolder';
         d.reviewerName = 'Jane D';
+        d.reviewerEmail = 'jane@example.com';
 
         Test.startTest();
         ArtboardReviewController.submitReview(TOKEN, JSON.serialize(new List<ArtboardReviewController.ArtboardDecision>{ d }));
@@ -164,6 +167,7 @@ private class ArtboardReviewControllerTest {
         d.artboardId = ab.Id;
         d.action = 'Approved';
         d.reviewerName = 'Jane D';
+        d.reviewerEmail = 'jane@example.com';
 
         Test.startTest();
         ArtboardReviewController.submitReview(TOKEN, JSON.serialize(new List<ArtboardReviewController.ArtboardDecision>{ d }));
@@ -195,6 +199,7 @@ private class ArtboardReviewControllerTest {
         first.action       = 'Changes Requested';
         first.comment      = 'Make the logo bigger';
         first.reviewerName = 'Jane D';
+        first.reviewerEmail = 'jane@example.com';
         String firstResult = ArtboardReviewController.submitReview(
             TOKEN, JSON.serialize(new List<ArtboardReviewController.ArtboardDecision>{ first })
         );
@@ -204,6 +209,7 @@ private class ArtboardReviewControllerTest {
         second.artboardId   = ab.Id;
         second.action       = 'Approved';
         second.reviewerName = 'Bob End User';
+        second.reviewerEmail = 'Bob@Example.com ';
 
         Test.startTest();
         String secondResult = ArtboardReviewController.submitReview(
@@ -217,7 +223,8 @@ private class ArtboardReviewControllerTest {
         System.assertEquals('Approved', ab.Status__c, 'Latest decision wins');
 
         Artboard_Review_Session__c s = [
-            SELECT Status__c, Approved_Count__c, Changes_Required_Count__c, Submitted_By__c
+            SELECT Status__c, Approved_Count__c, Changes_Required_Count__c, Submitted_By__c,
+                   Submitted_By_Email__c
             FROM   Artboard_Review_Session__c
             WHERE  Session_Token__c = :TOKEN
         ];
@@ -225,6 +232,8 @@ private class ArtboardReviewControllerTest {
         System.assertEquals(1, s.Approved_Count__c, 'Summary reflects the latest submission');
         System.assertEquals(0, s.Changes_Required_Count__c);
         System.assertEquals('Bob End User', s.Submitted_By__c);
+        System.assertEquals('bob@example.com', s.Submitted_By_Email__c,
+            'Latest reviewer email (trimmed, lower-cased) is copied on the summary');
 
         System.assertEquals(2, [SELECT COUNT() FROM Artboard_Comment__c WHERE Artboard__c = :ab.Id],
             'Each submission keeps its own comment trail');
@@ -414,12 +423,12 @@ private class ArtboardReviewControllerTest {
         Artboard__c ab = getArtboard();
 
         Test.startTest();
-        ArtboardReviewController.submitQuoteRequest(TOKEN, 'Jane', ab.Id, 100);
+        ArtboardReviewController.submitQuoteRequest(TOKEN, 'Jane', ab.Id, 100, 'jane@example.com');
         Test.stopTest();
 
         Artboard_Request__c req = [
             SELECT Type__c, Opportunity__c, Artboard__c, Review_Session__c,
-                   Requester_Name__c, Quantity__c
+                   Requester_Name__c, Quantity__c, Requester_Email__c
             FROM   Artboard_Request__c
             LIMIT  1
         ];
@@ -429,22 +438,24 @@ private class ArtboardReviewControllerTest {
         System.assertNotEquals(null, req.Review_Session__c, 'Request should link back to the session');
         System.assertEquals('Jane', req.Requester_Name__c);
         System.assertEquals(100, req.Quantity__c);
+        System.assertEquals('jane@example.com', req.Requester_Email__c);
     }
 
     @IsTest
     static void testSubmitQuoteRequest_blankFields_usesDefaults() {
         Test.startTest();
-        ArtboardReviewController.submitQuoteRequest(TOKEN, '', null, null);
+        ArtboardReviewController.submitQuoteRequest(TOKEN, '', null, null, null);
         Test.stopTest();
 
         Artboard_Request__c req = [
-            SELECT Requester_Name__c, Artboard__c, Quantity__c
+            SELECT Requester_Name__c, Artboard__c, Quantity__c, Requester_Email__c
             FROM   Artboard_Request__c
             LIMIT  1
         ];
         System.assertEquals('A customer', req.Requester_Name__c);
         System.assertEquals(null, req.Artboard__c);
         System.assertEquals(null, req.Quantity__c);
+        System.assertEquals(null, req.Requester_Email__c, 'Email is optional on requests');
     }
 
     @IsTest
@@ -452,7 +463,7 @@ private class ArtboardReviewControllerTest {
         Test.startTest();
         try {
             ArtboardReviewController.submitQuoteRequest(
-                'bad-token', 'Jane', getArtboard().Id, 50
+                'bad-token', 'Jane', getArtboard().Id, 50, 'jane@example.com'
             );
             System.assert(false, 'Should throw');
         } catch (AuraHandledException e) {
@@ -469,11 +480,12 @@ private class ArtboardReviewControllerTest {
         Artboard__c ab = getArtboard();
 
         Test.startTest();
-        ArtboardReviewController.submitSpecSampleRequest(TOKEN, 'Jane', ab.Id);
+        ArtboardReviewController.submitSpecSampleRequest(TOKEN, 'Jane', ab.Id, 'jane@example.com');
         Test.stopTest();
 
         Artboard_Request__c req = [
-            SELECT Type__c, Opportunity__c, Artboard__c, Review_Session__c, Requester_Name__c
+            SELECT Type__c, Opportunity__c, Artboard__c, Review_Session__c, Requester_Name__c,
+                   Requester_Email__c
             FROM   Artboard_Request__c
             LIMIT  1
         ];
@@ -482,12 +494,13 @@ private class ArtboardReviewControllerTest {
         System.assertEquals(ab.Id, req.Artboard__c);
         System.assertNotEquals(null, req.Review_Session__c);
         System.assertEquals('Jane', req.Requester_Name__c);
+        System.assertEquals('jane@example.com', req.Requester_Email__c);
     }
 
     @IsTest
     static void testSubmitSpecSampleRequest_blankRequester_usesDefault() {
         Test.startTest();
-        ArtboardReviewController.submitSpecSampleRequest(TOKEN, '', null);
+        ArtboardReviewController.submitSpecSampleRequest(TOKEN, '', null, null);
         Test.stopTest();
 
         Artboard_Request__c req = [SELECT Requester_Name__c FROM Artboard_Request__c LIMIT 1];
@@ -502,7 +515,7 @@ private class ArtboardReviewControllerTest {
         Artboard__c foreign = ArtboardTestDataFactory.createArtboard(otherOpp.Id, 'C26-FOREIGN', 'Pending Review');
 
         Test.startTest();
-        ArtboardReviewController.submitSpecSampleRequest(TOKEN, 'Jane', foreign.Id);
+        ArtboardReviewController.submitSpecSampleRequest(TOKEN, 'Jane', foreign.Id, null);
         Test.stopTest();
 
         Artboard_Request__c req = [SELECT Artboard__c FROM Artboard_Request__c LIMIT 1];
@@ -513,13 +526,188 @@ private class ArtboardReviewControllerTest {
     static void testSubmitSpecSampleRequest_invalidToken_throws() {
         Test.startTest();
         try {
-            ArtboardReviewController.submitSpecSampleRequest('bad-token', 'Jane', getArtboard().Id);
+            ArtboardReviewController.submitSpecSampleRequest('bad-token', 'Jane', getArtboard().Id, null);
             System.assert(false, 'Should throw');
         } catch (AuraHandledException e) {
             System.assert(true);
         }
         Test.stopTest();
         System.assertEquals(0, [SELECT COUNT() FROM Artboard_Request__c]);
+    }
+
+    // ─── Reviewer email ───────────────────────────────────────────────────
+
+    static ArtboardReviewController.ArtboardDecision approvedDecision(String email) {
+        ArtboardReviewController.ArtboardDecision d = new ArtboardReviewController.ArtboardDecision();
+        d.artboardId    = getArtboard().Id;
+        d.action        = 'Approved';
+        d.reviewerName  = 'Jane D';
+        d.reviewerEmail = email;
+        return d;
+    }
+
+    @IsTest
+    static void testSubmitReview_missingEmail_rejected() {
+        Test.startTest();
+        String result = ArtboardReviewController.submitReview(TOKEN,
+            JSON.serialize(new List<ArtboardReviewController.ArtboardDecision>{ approvedDecision(null) }));
+        Test.stopTest();
+
+        System.assertEquals(ArtboardReviewController.INVALID_EMAIL_MESSAGE, result);
+        System.assertEquals('Pending Review', getArtboard().Status__c, 'Nothing saved without an email');
+    }
+
+    @IsTest
+    static void testSubmitReview_invalidEmail_rejected() {
+        Test.startTest();
+        String result = ArtboardReviewController.submitReview(TOKEN,
+            JSON.serialize(new List<ArtboardReviewController.ArtboardDecision>{ approvedDecision('not-an-email') }));
+        Test.stopTest();
+
+        System.assertEquals(ArtboardReviewController.INVALID_EMAIL_MESSAGE, result);
+        System.assertEquals(0, [SELECT COUNT() FROM Artboard_Comment__c]);
+    }
+
+    @IsTest
+    static void testSubmitReview_stampsReviewerEmail() {
+        Test.startTest();
+        String result = ArtboardReviewController.submitReview(TOKEN,
+            JSON.serialize(new List<ArtboardReviewController.ArtboardDecision>{ approvedDecision('  Jane@Example.COM ') }));
+        Test.stopTest();
+
+        System.assertEquals('success', result);
+        Artboard_Review_Session__c s = [
+            SELECT Submitted_By_Email__c FROM Artboard_Review_Session__c WHERE Session_Token__c = :TOKEN
+        ];
+        System.assertEquals('jane@example.com', s.Submitted_By_Email__c);
+    }
+
+    @IsTest
+    static void testSubmitQuoteRequest_invalidEmail_throws() {
+        Test.startTest();
+        try {
+            ArtboardReviewController.submitQuoteRequest(TOKEN, 'Jane', getArtboard().Id, 10, 'jane@');
+            System.assert(false, 'Should throw');
+        } catch (AuraHandledException e) {
+            System.assert(true);
+        }
+        Test.stopTest();
+        System.assertEquals(0, [SELECT COUNT() FROM Artboard_Request__c]);
+    }
+
+    @IsTest
+    static void testNormalizeEmail() {
+        System.assertEquals('a.b+c@sub.example.org',
+            ArtboardReviewController.normalizeEmail(' A.B+c@Sub.Example.org '));
+        System.assertEquals('o\'neil@example.com',
+            ArtboardReviewController.normalizeEmail('o\'neil@example.com'));
+        System.assertEquals(null, ArtboardReviewController.normalizeEmail(null));
+        System.assertEquals(null, ArtboardReviewController.normalizeEmail('   '));
+        System.assertEquals(null, ArtboardReviewController.normalizeEmail('a b@example.com'));
+        System.assertEquals(null, ArtboardReviewController.normalizeEmail('a@example'));
+        System.assertEquals(null, ArtboardReviewController.normalizeEmail('a@-example.com'));
+        System.assertEquals(null, ArtboardReviewController.normalizeEmail('a'.repeat(75) + '@example.com'),
+            'Longer than the 80-character Email field');
+    }
+
+    // ─── Spec sample: Special Program ─────────────────────────────────────
+
+    static void createProduct(String code, String program) {
+        insert new Product2(
+            Name                   = 'Test ' + code,
+            ProductCode            = code,
+            IsActive               = true,
+            Special_Program_SAP__c = program
+        );
+    }
+
+    @IsTest
+    static void testGetReviewPageData_quickProgram_hidesSampleRequest() {
+        createProduct('C26-RVW01', 'Quick');
+        ArtboardReviewController.sampleBlockedProgramsOverride = 'Quick';
+
+        Test.startTest();
+        ArtboardReviewController.ReviewPageData data = ArtboardReviewController.getReviewPageData(TOKEN);
+        Test.stopTest();
+
+        System.assertEquals(true, data.isValid);
+        System.assertEquals(false, data.artboards[0].sampleRequestAllowed);
+    }
+
+    @IsTest
+    static void testGetReviewPageData_otherProgram_allowsSampleRequest() {
+        createProduct('C26-RVW01', 'Quick');
+        // Configured list doesn't include Quick, so the style may be sampled.
+        ArtboardReviewController.sampleBlockedProgramsOverride = 'Rush; Clearance';
+
+        Test.startTest();
+        ArtboardReviewController.ReviewPageData data = ArtboardReviewController.getReviewPageData(TOKEN);
+        Test.stopTest();
+
+        System.assertEquals(true, data.artboards[0].sampleRequestAllowed);
+    }
+
+    @IsTest
+    static void testGetReviewPageData_noProduct_allowsSampleRequest() {
+        ArtboardReviewController.sampleBlockedProgramsOverride = 'Quick';
+
+        Test.startTest();
+        ArtboardReviewController.ReviewPageData data = ArtboardReviewController.getReviewPageData(TOKEN);
+        Test.stopTest();
+
+        System.assertEquals(true, data.artboards[0].sampleRequestAllowed);
+    }
+
+    @IsTest
+    static void testSubmitSpecSampleRequest_quickProgram_throws() {
+        createProduct('C26-RVW01', 'Quick');
+        ArtboardReviewController.sampleBlockedProgramsOverride = 'quick';
+
+        Test.startTest();
+        try {
+            ArtboardReviewController.submitSpecSampleRequest(TOKEN, 'Jane', getArtboard().Id, null);
+            System.assert(false, 'Should throw');
+        } catch (AuraHandledException e) {
+            System.assert(true);
+        }
+        Test.stopTest();
+        System.assertEquals(0, [SELECT COUNT() FROM Artboard_Request__c]);
+    }
+
+    @IsTest
+    static void testGetReviewPageData_quickTurnValue_hidesSampleRequest() {
+        // The setting says 'Quick'; the product value only contains it.
+        createProduct('C26-RVW01', 'Quick Turn');
+        ArtboardReviewController.sampleBlockedProgramsOverride = 'Quick';
+
+        Test.startTest();
+        ArtboardReviewController.ReviewPageData data = ArtboardReviewController.getReviewPageData(TOKEN);
+        Test.stopTest();
+
+        System.assertEquals(false, data.artboards[0].sampleRequestAllowed);
+    }
+
+    @IsTest
+    static void testProgramMatches() {
+        System.assert(ArtboardReviewController.programMatches('quick', 'quick'));
+        System.assert(ArtboardReviewController.programMatches('quick turn', 'quick'));
+        System.assert(ArtboardReviewController.programMatches('quick-turn', 'quick'));
+        System.assert(ArtboardReviewController.programMatches('quick_turn', 'quick'));
+        System.assert(ArtboardReviewController.programMatches('quickship', 'quick'));
+        System.assert(ArtboardReviewController.programMatches('super quick', 'quick'));
+        System.assert(!ArtboardReviewController.programMatches('standard', 'quick'));
+        System.assert(!ArtboardReviewController.programMatches('rush', 'quick'));
+        System.assert(!ArtboardReviewController.programMatches('', 'quick'));
+        System.assert(!ArtboardReviewController.isBlockedProgram(null, new Set<String>{ 'quick' }));
+        System.assert(ArtboardReviewController.isBlockedProgram('Rush;Quick Turn', new Set<String>{ 'quick' }),
+            'Multi-select: any matching value blocks');
+    }
+
+    @IsTest
+    static void testGetSampleBlockedPrograms_parsesSetting() {
+        ArtboardReviewController.sampleBlockedProgramsOverride = ' Quick ,Rush;\nCLEARANCE ';
+        Set<String> programs = ArtboardReviewController.getSampleBlockedPrograms();
+        System.assertEquals(new Set<String>{ 'quick', 'rush', 'clearance' }, programs);
     }
 
     // ─── getReviewPageData branding fallbacks ─────────────────────────────
