@@ -53,6 +53,26 @@
     padding: 2px 7px;
     border-radius: 10px;
 }
+.product-replace-badge {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    background: #fff4e5;
+    color: #b86e00;
+    padding: 2px 7px;
+    border-radius: 10px;
+}
+.bulk-bar {
+    gap: 8px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #f3f2f2;
+}
+.bulk-bar-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+}
 .manual-toggle {
     color: #0176d3;
     font-size: 12px;
